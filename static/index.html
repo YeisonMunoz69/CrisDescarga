@@ -1,0 +1,419 @@
+<!DOCTYPE html>
+<html lang="es">
+
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>CrisDescarga — Descargador de Música de Alta Fidelidad</title>
+  <meta name="description"
+    content="CrisDescarga: Un espacio dedicado para descargas de audio de alta fidelidad, formatos sin pérdida y organización inteligente de listas de reproducción.">
+
+  <!-- Favicon Oficial -->
+  <link rel="icon" type="image/svg+xml" href="favicon.svg">
+
+  <!-- Tipografía (Google Fonts: Inter) -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+
+  <!-- Hojas de Estilo -->
+  <link rel="stylesheet" href="tokens.css">
+  <link rel="stylesheet" href="style.css">
+</head>
+
+<body>
+
+  <!-- Componente 1: Cabecera Fija (Sticky Header con Logo y Acciones) -->
+  <header class="site-header">
+    <div class="site-container header-inner">
+      <div class="header-brand">
+        <!-- Icono Oficial CrisDescarga Cloud Download -->
+        <svg class="brand-logo-icon" fill="#FC0133" width="28" height="28" viewBox="-7.36 -7.36 46.72 46.72"
+          version="1.1" xmlns="http://www.w3.org/2000/svg" stroke="#FC0133" stroke-width="1.952">
+          <g id="SVGRepo_bgCarrier" stroke-width="0"></g>
+          <g id="SVGRepo_tracerCarrier" stroke-linecap="round" stroke-linejoin="round" stroke="#220202"
+            stroke-width="3.648">
+            <path
+              d="M0 16q0 2.912 1.824 5.088t4.576 2.752q0.032 0 0.032-0.032v-0.064t0.032-0.032q0.544-1.344 1.344-2.176t2.208-1.184v-2.336q0-2.496 1.728-4.256t4.256-1.76 4.256 1.76 1.76 4.256v2.336q1.376 0.384 2.176 1.216t1.344 2.144l0.096 0.288h0.384q2.464 0 4.224-1.76t1.76-4.224v-2.016q0-2.464-1.76-4.224t-4.224-1.76q-0.096 0-0.32 0.032 0.32-1.152 0.32-2.048 0-3.296-2.368-5.632t-5.632-2.368q-2.88 0-5.056 1.824t-2.784 4.544q-1.152-0.352-2.176-0.352-3.296 0-5.664 2.336t-2.336 5.664v1.984zM10.016 25.824q-0.096 0.928 0.576 1.6l4 4q0.576 0.576 1.408 0.576t1.408-0.576l4-4q0.672-0.672 0.608-1.6-0.064-0.32-0.16-0.576-0.224-0.576-0.736-0.896t-1.12-0.352h-1.984v-5.984q0-0.832-0.608-1.408t-1.408-0.608-1.408 0.608-0.576 1.408v5.984h-2.016q-0.608 0-1.12 0.352t-0.736 0.896q-0.096 0.288-0.128 0.576z">
+            </path>
+          </g>
+          <g id="SVGRepo_iconCarrier">
+            <path
+              d="M0 16q0 2.912 1.824 5.088t4.576 2.752q0.032 0 0.032-0.032v-0.064t0.032-0.032q0.544-1.344 1.344-2.176t2.208-1.184v-2.336q0-2.496 1.728-4.256t4.256-1.76 4.256 1.76 1.76 4.256v2.336q1.376 0.384 2.176 1.216t1.344 2.144l0.096 0.288h0.384q2.464 0 4.224-1.76t1.76-4.224v-2.016q0-2.464-1.76-4.224t-4.224-1.76q-0.096 0-0.32 0.032 0.32-1.152 0.32-2.048 0-3.296-2.368-5.632t-5.632-2.368q-2.88 0-5.056 1.824t-2.784 4.544q-1.152-0.352-2.176-0.352-3.296 0-5.664 2.336t-2.336 5.664v1.984zM10.016 25.824q-0.096 0.928 0.576 1.6l4 4q0.576 0.576 1.408 0.576t1.408-0.576l4-4q0.672-0.672 0.608-1.6-0.064-0.32-0.16-0.576-0.224-0.576-0.736-0.896t-1.12-0.352h-1.984v-5.984q0-0.832-0.608-1.408t-1.408-0.608-1.408 0.608-0.576 1.408v5.984h-2.016q-0.608 0-1.12 0.352t-0.736 0.896q-0.096 0.288-0.128 0.576z">
+            </path>
+          </g>
+        </svg>
+
+        <span class="brand-badge">[CrisDescarga]</span>
+        <div id="backendStatusPill" class="backend-status-pill" title="Estado de la conexión local con Python">
+          <span class="backend-dot"></span>
+          <span>Backend Activo</span>
+        </div>
+        <span class="header-tagline">Un espacio dedicado para tus descargas de música</span>
+      </div>
+
+      <nav class="header-actions" aria-label="Acciones principales">
+        <button id="btnOpenFolderHeader" class="btn btn-ghost" type="button">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
+            stroke-linecap="round" stroke-linejoin="round">
+            <path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"></path>
+          </svg>
+          Abrir Carpeta
+        </button>
+        <a href="#library" class="btn btn-surface">Biblioteca</a>
+        <button id="btnShutdownHeader" class="btn btn-danger-ghost" type="button"
+          title="Apagar el servidor local y cerrar la aplicación">
+          <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"
+            stroke-linecap="round" stroke-linejoin="round">
+            <path d="M18.36 6.64a9 9 0 1 1-12.73 0"></path>
+            <line x1="12" y1="2" x2="12" y2="12"></line>
+          </svg>
+          Apagar
+        </button>
+      </nav>
+    </div>
+  </header>
+
+  <!-- Componente 2: Galería de Discos CD Holográficos Táctiles -->
+  <section class="hero-strip" aria-label="Galería táctil de discos holográficos">
+    <div class="disc-track">
+      <div class="cd-item cd-blue" id="heroCd1" role="img" aria-label="Disco azul profundo"
+        title="Sonido Azul Profundo"></div>
+      <div class="cd-item cd-silver" id="heroCd2" role="img" aria-label="Disco holográfico plateado"
+        title="Holograma Sin Pérdida"></div>
+      <div class="cd-item cd-amber" id="heroCd3" role="img" aria-label="Disco ámbar cálido"
+        title="Cinta Analógica Cálida"></div>
+      <div class="cd-item cd-magenta" id="heroCd4" role="img" aria-label="Disco magenta de estudio"
+        title="Master de Estudio"></div>
+    </div>
+  </section>
+
+  <!-- Componentes 3 y 4: Estudio de Descarga y Controles -->
+  <main>
+    <section class="studio-section">
+      <div class="site-container">
+
+        <div class="studio-header">
+          <h1 class="studio-title">Estudio de Audio de Alta Fidelidad</h1>
+          <p class="studio-subtitle">Pega un enlace de YouTube, una lista de reproducción o escribe el nombre de la
+            canción.</p>
+        </div>
+
+        <!-- Tarjeta de Entrada Táctil con Flujo de 2 Pasos (Analizar -> Descargar) -->
+        <div class="search-card">
+          <form id="downloadForm" class="search-input-wrapper">
+            <svg class="search-icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+              stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <circle cx="11" cy="11" r="8"></circle>
+              <line x1="21" y1="21" x2="16.65" y2="16.65"></line>
+            </svg>
+            <input type="text" id="queryInput" class="search-field"
+              placeholder="Pega un enlace de YouTube o escribe: Artista - Canción..." autocomplete="off" required>
+            
+            <button type="submit" id="btnSubmit" class="btn btn-dark btn-download-main">
+              <span id="btnSubmitText">Analizar</span>
+              <svg id="btnSubmitIcon" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+                stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+                <circle cx="11" cy="11" r="8"></circle>
+                <line x1="21" y1="21" x2="16.65" y2="16.65"></line>
+              </svg>
+              <!-- Onda de Audio Animada -->
+              <div class="loading-wave" id="btnWaveAnimation">
+                <div class="loading-bar"></div>
+                <div class="loading-bar"></div>
+                <div class="loading-bar"></div>
+                <div class="loading-bar"></div>
+              </div>
+            </button>
+          </form>
+        </div>
+
+        <!-- Tarjeta de Previsualización Instantánea con Estilo Distintivo de YouTube y Selector Paginado -->
+        <div id="previewCard" class="preview-card">
+
+          <div class="preview-header-block">
+            <div class="preview-thumb-container">
+              <img id="previewThumb" class="preview-thumb" src="" alt="Portada previa">
+              <span class="yt-badge-icon">YT</span>
+            </div>
+
+            <div class="preview-info">
+              <div class="preview-badges-row">
+                <span id="previewBadge" class="preview-badge">PISTA INDIVIDUAL</span>
+                <span class="yt-source-tag">
+                  <svg width="11" height="11" viewBox="0 0 24 24" fill="currentColor">
+                    <polygon points="5 3 19 12 5 21 5 3"></polygon>
+                  </svg>
+                  YouTube
+                </span>
+              </div>
+              <div id="previewTitle" class="preview-title">Título de la pista</div>
+              <div id="previewMeta" class="preview-meta">Canal • Duración</div>
+            </div>
+          </div>
+
+          <!-- Selector de Canciones de Playlist con Paginación de 12 en 12 -->
+          <div id="playlistSelectorBox" class="playlist-selector-box" style="display:none;">
+            <div class="playlist-selector-toolbar">
+              <span id="playlistSelectionCount" class="playlist-count-text">0 de 0 seleccionadas</span>
+              <div class="playlist-toolbar-actions">
+                <button type="button" id="btnSelectAllTracks" class="btn btn-surface btn-mini">Seleccionar
+                  todas</button>
+                <button type="button" id="btnDeselectAllTracks" class="btn btn-surface btn-mini">Deseleccionar
+                  todas</button>
+              </div>
+            </div>
+
+            <!-- Contenedor de canciones de la página activa -->
+            <div id="playlistTracksContainer" class="playlist-grid-page"></div>
+
+            <!-- Barra de Paginación -->
+            <div id="playlistPaginationBar" class="pagination-bar">
+              <button type="button" id="btnPrevPage" class="btn btn-surface btn-mini">
+                <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="15 18 9 12 15 6"></polyline></svg>
+                Anterior
+              </button>
+              <span id="paginationLabel" class="pagination-label">Página 1 de 1</span>
+              <button type="button" id="btnNextPage" class="btn btn-surface btn-mini">
+                Siguiente
+                <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="9 18 15 12 9 6"></polyline></svg>
+              </button>
+            </div>
+          </div>
+
+        </div>
+
+        <!-- Matriz de Controles y Píldoras -->
+        <div class="controls-matrix">
+
+          <!-- Selector de Formato -->
+          <div class="control-row">
+            <span class="control-label">Formato de Audio</span>
+            <div class="pill-group" id="formatPills" role="radiogroup" aria-label="Selección de formato">
+              <button type="button" class="pill-btn pill-btn--active" data-value="mp3">MP3</button>
+              <button type="button" class="pill-btn" data-value="m4a">M4A (AAC)</button>
+              <button type="button" class="pill-btn" data-value="flac">FLAC (Sin pérdida)</button>
+              <button type="button" class="pill-btn" data-value="wav">WAV (Audio puro)</button>
+              <button type="button" class="pill-btn" data-value="opus">OPUS</button>
+            </div>
+          </div>
+
+          <!-- Selector de Calidad -->
+          <div class="control-row" id="qualityRow">
+            <span class="control-label">Tasa de Bits / Calidad</span>
+            <div class="pill-group" id="qualityPills" role="radiogroup" aria-label="Selección de calidad">
+              <button type="button" class="pill-btn pill-btn--active" data-value="320">320 kbps (Estudio)</button>
+              <button type="button" class="pill-btn" data-value="256">256 kbps (Muy alta)</button>
+              <button type="button" class="pill-btn" data-value="192">192 kbps (Estándar)</button>
+              <button type="button" class="pill-btn" data-value="128">128 kbps (Ligero)</button>
+              <button type="button" class="pill-btn" data-value="best">Original (Sin re-comprimir)</button>
+            </div>
+          </div>
+
+          <!-- Selector de Destino y Organización de Carpetas -->
+          <div class="control-row">
+            <span class="control-label">Carpeta de Destino</span>
+            <div class="pill-group" id="folderPills" role="radiogroup" aria-label="Organización de carpetas">
+              <button type="button" class="pill-btn pill-btn--active" data-value="auto">Automático (Subcarpeta de
+                Playlist)</button>
+              <button type="button" class="pill-btn" data-value="root">Raíz de Música</button>
+              <button type="button" class="pill-btn" data-value="custom">Subcarpeta Personalizada...</button>
+              <div id="customSubfolderBox" class="custom-subfolder-box">
+                <input type="text" id="customSubfolderInput" class="subfolder-field" placeholder="Nombre de carpeta...">
+              </div>
+            </div>
+          </div>
+
+          <!-- Ajustes y Opciones Avanzadas Configurables con Iconos SVG -->
+          <div class="control-row">
+            <span class="control-label">Opciones Avanzadas</span>
+            <div class="pill-group" role="group" aria-label="Opciones avanzadas">
+              <label class="toggle-pill active" id="toggleDuplicatesLabel">
+                <input type="checkbox" id="checkDuplicatesToggle" checked>
+                <svg class="toggle-icon" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"></path></svg>
+                <span>Detectar duplicados en Música</span>
+              </label>
+
+              <label class="toggle-pill active" id="toggleCleanTitlesLabel">
+                <input type="checkbox" id="cleanTitlesToggle" checked>
+                <svg class="toggle-icon" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20.59 13.41l-7.17 7.17a2 2 0 0 1-2.83 0L2 12V2h10l8.59 8.59a2 2 0 0 1 0 2.82z"></path><line x1="7" y1="7" x2="7.01" y2="7"></line></svg>
+                <span>Limpieza de títulos</span>
+              </label>
+
+              <label class="toggle-pill active" id="toggleEmbedArtLabel">
+                <input type="checkbox" id="embedArtToggle" checked>
+                <svg class="toggle-icon" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="2" ry="2"></rect><circle cx="8.5" cy="8.5" r="1.5"></circle><polyline points="21 15 16 10 5 21"></polyline></svg>
+                <span>Incrustar carátula HD</span>
+              </label>
+            </div>
+          </div>
+
+        </div>
+
+      </div>
+    </section>
+
+    <!-- Consola de Descarga en Vivo con Ícono de Carga Circular Dot Matrix -->
+    <section id="liveDeckSection" class="live-deck-section" aria-live="polite">
+      <div class="site-container">
+        <div class="deck-container">
+
+          <div class="deck-header">
+            <div class="deck-status-pill">
+              <span id="statusDot" class="status-dot"></span>
+              <span id="statusText">PROCESANDO</span>
+            </div>
+            <span id="deckPlaylistBadge" class="preview-badge" style="display:none;">LISTA DE REPRODUCCIÓN</span>
+          </div>
+
+          <div class="deck-body">
+            <!-- Ícono de Carga Global Táctil 5x5 Circular Dot Loader -->
+            <div class="deck-disc-wrapper">
+              <div class="loader-pod" id="deckLoaderPod">
+                <div class="loader">
+                  <div class="dot r1 c2" style="--a: 333;"></div>
+                  <div class="dot r1 c3" style="--a: 0;"></div>
+                  <div class="dot r1 c4" style="--a: 27;"></div>
+
+                  <div class="dot r2 c1" style="--a: 297;"></div>
+                  <div class="dot r2 c2" style="--a: 315;"></div>
+                  <div class="dot r2 c3" style="--a: 0;"></div>
+                  <div class="dot r2 c4" style="--a: 45;"></div>
+                  <div class="dot r2 c5" style="--a: 63;"></div>
+
+                  <div class="dot r3 c1" style="--a: 270;"></div>
+                  <div class="dot r3 c2" style="--a: 270;"></div>
+                  <div class="dot r3 c3 center"></div>
+                  <div class="dot r3 c4" style="--a: 90;"></div>
+                  <div class="dot r3 c5" style="--a: 90;"></div>
+
+                  <div class="dot r4 c1" style="--a: 243;"></div>
+                  <div class="dot r4 c2" style="--a: 225;"></div>
+                  <div class="dot r4 c3" style="--a: 180;"></div>
+                  <div class="dot r4 c4" style="--a: 135;"></div>
+                  <div class="dot r4 c5" style="--a: 117;"></div>
+
+                  <div class="dot r5 c2" style="--a: 207;"></div>
+                  <div class="dot r5 c3" style="--a: 180;"></div>
+                  <div class="dot r5 c4" style="--a: 153;"></div>
+                </div>
+              </div>
+            </div>
+
+            <div class="deck-details">
+              <h2 id="deckCurrentTitle" class="deck-current-title">Iniciando proceso de descarga...</h2>
+
+              <div class="deck-progress-numbers">
+                <span id="deckSongCount">Pista 1 de 1</span>
+                <span id="deckPercentText">0%</span>
+              </div>
+
+              <div class="progress-rail">
+                <div id="progressFill" class="progress-fill"></div>
+              </div>
+
+              <div class="deck-metrics">
+                <div class="metric-item">Velocidad: <span id="deckSpeed">0 KB/s</span></div>
+                <div class="metric-item">Tiempo Restante: <span id="deckEta">--:--</span></div>
+              </div>
+            </div>
+          </div>
+
+          <!-- Cola de Canciones para Listas de Reproducción -->
+          <div id="playlistQueue" class="playlist-queue" style="display:none;">
+            <div class="queue-title">Cola de Canciones</div>
+            <div id="queueList"></div>
+          </div>
+
+        </div>
+      </div>
+    </section>
+
+    <!-- Sección de Biblioteca Local -->
+    <section id="library" class="library-section">
+      <div class="site-container">
+        <div class="library-header">
+          <div>
+            <h2 class="library-title">Archivos en tu Carpeta de Música</h2>
+            <span id="libraryStats" class="preview-meta">0 archivos • 0 MB</span>
+          </div>
+          <button id="btnRefreshLibrary" class="btn btn-surface" type="button">Actualizar Lista</button>
+        </div>
+
+        <div id="libraryGrid" class="library-grid">
+          <!-- Elementos cargados dinámicamente con JavaScript -->
+        </div>
+      </div>
+    </section>
+
+  </main>
+
+  <!-- Modales y Diálogos de Confirmación con SVGs Nativos -->
+
+  <!-- Modal 1: Confirmación de Apagado de Servidor -->
+  <div id="modalShutdown" class="modal-backdrop">
+    <div class="modal-card">
+      <div class="modal-icon-svg modal-icon-danger">
+        <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="#ef4444" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <circle cx="12" cy="12" r="10"></circle>
+          <line x1="15" y1="9" x2="9" y2="15"></line>
+          <line x1="9" y1="9" x2="15" y2="15"></line>
+        </svg>
+      </div>
+      <h3 class="modal-title">¿Apagar CrisDescarga?</h3>
+      <p id="modalShutdownMsg" class="modal-desc">
+        Se detendrá el proceso de la aplicación y se limpiará cualquier archivo temporal incompleto. La ventana del
+        navegador se cerrará.
+      </p>
+      <div class="modal-actions">
+        <button type="button" id="btnCancelShutdown" class="btn btn-surface">Cancelar</button>
+        <button type="button" id="btnConfirmShutdown" class="btn btn-danger">Sí, Apagar y Cerrar</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal 2: Confirmación de Duplicados Detectados -->
+  <div id="modalDuplicates" class="modal-backdrop">
+    <div class="modal-card">
+      <div class="modal-icon-svg modal-icon-warning">
+        <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="#f59e0b" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"></path>
+          <line x1="12" y1="9" x2="12" y2="13"></line>
+          <line x1="12" y1="17" x2="12.01" y2="17"></line>
+        </svg>
+      </div>
+      <h3 class="modal-title">Canciones ya existentes</h3>
+      <p class="modal-desc">
+        Se detectó que las siguientes canciones ya existen en tu biblioteca de Música:
+      </p>
+      <div id="duplicatesListBox" class="modal-list-box"></div>
+      <p class="modal-desc" style="margin-bottom: 1rem; font-size: 0.75rem;">
+        ¿Deseas descargarlas de todos modos y sobrescribirlas?
+      </p>
+      <div class="modal-actions">
+        <button type="button" id="btnCancelDuplicateDownload" class="btn btn-surface">Cancelar</button>
+        <button type="button" id="btnConfirmDuplicateDownload" class="btn btn-dark">Sobrescribir y Descargar</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Componente 6: Separador Editorial y Pie de Página -->
+  <div class="editorial-divider">
+    <span class="divider-text">[CrisDescarga / motor-de-audio v2.1]</span>
+  </div>
+
+  <footer class="site-footer">
+    <div class="site-container footer-inner">
+      <span class="footer-origin">CrisDescarga — Música de alta fidelidad sin conexión</span>
+      <div class="footer-links">
+        <button type="button" id="btnOpenFolderFooter">Explorador de Archivos</button>
+        <a href="#top">Volver Arriba</a>
+      </div>
+    </div>
+  </footer>
+
+  <!-- Lógica JavaScript en Español -->
+  <script src="app.js"></script>
+</body>
+
+</html>

@@ -1,25 +1,29 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
 """
-🎵 Descargador de Música de YouTube
-===================================
-Descarga música de YouTube con la mejor calidad de audio posible.
-Soporta videos individuales y playlists completas.
+🎵 Descargador de Música de Alta Calidad (YouTube / yt-dlp)
+==========================================================
+Motor modular y robusto de descarga de música con soporte para videos individuales,
+playlists completas, búsqueda directa, múltiples formatos (MP3, M4A, FLAC, WAV, OPUS)
+y organización flexible de carpetas.
 
-Uso:
-    python music_downloader.py <URL>
-    python music_downloader.py "https://www.youtube.com/watch?v=VIDEO_ID"
-    python music_downloader.py "https://www.youtube.com/playlist?list=PLAYLIST_ID"
-
-Autor: Modernizado para Windows con yt-dlp
+Preparado tanto para uso en CLI / Interactivo como para integración con interfaces
+gráficas y APIs web locales.
 """
+
+from __future__ import annotations
 
 import os
 import sys
-import subprocess
+import re
+import shutil
+import argparse
+from enum import Enum
 from pathlib import Path
+from dataclasses import dataclass
+from typing import Callable, Optional, Dict, Any, List
 
-# Configurar encoding UTF-8 para consola en Windows
+# Configuración de encoding para consola Windows
 if sys.platform == "win32":
     try:
         sys.stdout.reconfigure(encoding="utf-8", errors="replace")
@@ -27,198 +31,686 @@ if sys.platform == "win32":
     except AttributeError:
         pass
 
-# Configuración
-OUTPUT_DIR = Path(__file__).parent / "Musica"
-AUDIO_FORMAT = "mp3"
-AUDIO_QUALITY = "320"  # 320kbps - máxima calidad para MP3
+
+# ============================================================================
+# Constantes y Enums
+# ============================================================================
+
+DEFAULT_OUTPUT_DIR = Path(__file__).resolve().parent / "Musica"
+
+class AudioFormat(str, Enum):
+    MP3 = "mp3"
+    M4A = "m4a"
+    FLAC = "flac"
+    WAV = "wav"
+    OPUS = "opus"
+
+class AudioQuality(str, Enum):
+    Q320 = "320"
+    Q256 = "256"
+    Q192 = "192"
+    Q128 = "128"
+    BEST = "best"
+
+class PlaylistFolderMode(str, Enum):
+    AUTO_PLAYLIST_NAME = "auto"    # Crear subcarpeta con el nombre de la playlist
+    ROOT = "root"                  # Guardar directamente en la carpeta raíz de Música
+    CUSTOM = "custom"              # Guardar en una subcarpeta personalizada
 
 
-def check_dependencies():
-    """Verificar que yt-dlp y ffmpeg estén instalados."""
-    missing = []
-    
-    # Verificar yt-dlp
-    try:
-        subprocess.run(["yt-dlp", "--version"], capture_output=True, check=True)
-    except (subprocess.CalledProcessError, FileNotFoundError):
-        missing.append("yt-dlp")
-    
-    # Verificar ffmpeg
-    try:
-        subprocess.run(["ffmpeg", "-version"], capture_output=True, check=True)
-    except (subprocess.CalledProcessError, FileNotFoundError):
-        missing.append("ffmpeg")
-    
-    if missing:
-        print("❌ Faltan las siguientes dependencias:")
-        for dep in missing:
-            print(f"   - {dep}")
-        print("\n📦 Para instalar:")
-        if "yt-dlp" in missing:
-            print("   pip install yt-dlp")
-        if "ffmpeg" in missing:
-            print("   Descarga FFmpeg de: https://ffmpeg.org/download.html")
-            print("   O usa: winget install ffmpeg")
-        return False
-    return True
+# ============================================================================
+# Clases de Datos
+# ============================================================================
 
+@dataclass
+class DownloadConfig:
+    """Configuración para el proceso de descarga."""
+    output_dir: Path = DEFAULT_OUTPUT_DIR
+    audio_format: AudioFormat = AudioFormat.MP3
+    audio_quality: AudioQuality = AudioQuality.Q320
+    embed_thumbnail: bool = True
+    embed_metadata: bool = True
+    clean_filenames: bool = True
+    playlist_folder_mode: PlaylistFolderMode = PlaylistFolderMode.AUTO_PLAYLIST_NAME
+    custom_subfolder: Optional[str] = None
+    max_retries: int = 10
+    sleep_interval: int = 1
 
-def download_music(url: str):
-    """
-    Descarga música de YouTube con la mejor calidad de audio.
-    
-    Args:
-        url: URL de video o playlist de YouTube
-    """
-    # Crear directorio de salida
-    OUTPUT_DIR.mkdir(exist_ok=True)
-    
-    # Configuración de yt-dlp para mejor calidad de audio
-    output_template = str(OUTPUT_DIR / "%(title)s.%(ext)s")
-    
-    command = [
-        "yt-dlp",
-        # Extraer solo audio
-        "-x",
-        "--audio-format", AUDIO_FORMAT,
-        "--audio-quality", AUDIO_QUALITY + "K",
-        # Metadatos
-        "--embed-thumbnail",           # Añadir miniatura como cover
-        "--convert-thumbnails", "jpg", # Convertir a jpg para compatibilidad con mp3
-        "--embed-metadata",            # Añadir metadatos
-        "--add-metadata",              # Compatibilidad adicional
-        # Opciones de resiliencia
-        "--force-ipv4",                # Forzar IPv4 (más estable)
-        "--sleep-requests", "1",       # Pausa entre requests
-        "--retries", "10",             # Reintentar descargas
-        "--fragment-retries", "10",    # Reintentar fragmentos
-        # Opciones de descarga
-        "--ignore-errors",             # Continuar si hay errores en playlist
-        "--no-overwrites",             # No sobrescribir archivos existentes
-        "--restrict-filenames",        # Nombres de archivo seguros
-        # Salida
-        "-o", output_template,
-        # Progreso
-        "--progress",
-        "--console-title",
-        # URL
-        url
-    ]
-    
-    print(f"\n🎵 Descargando música de YouTube...")
-    print(f"📁 Destino: {OUTPUT_DIR}")
-    print(f"🎧 Formato: {AUDIO_FORMAT.upper()} @ {AUDIO_QUALITY}kbps")
-    print("-" * 50)
-    
-    try:
-        result = subprocess.run(command, check=False)
+    def resolve_output_path(self, playlist_title: Optional[str] = None) -> Path:
+        """Calcula el directorio final donde se guardarán las canciones."""
+        base_dir = self.output_dir
         
-        if result.returncode == 0:
-            print("\n" + "=" * 50)
-            print("✅ ¡Descarga completada exitosamente!")
-            print(f"📂 Archivos guardados en: {OUTPUT_DIR}")
-        else:
-            print("\n⚠️ La descarga finalizó con algunos errores.")
-            print("   Algunos videos pueden no haberse descargado.")
-            
-    except FileNotFoundError:
-        print("❌ Error: yt-dlp no está instalado.")
-        print("   Instálalo con: pip install yt-dlp")
-        sys.exit(1)
+        if playlist_title and self.playlist_folder_mode == PlaylistFolderMode.AUTO_PLAYLIST_NAME:
+            safe_folder = sanitize_filename(playlist_title)
+            return base_dir / safe_folder
+        elif self.playlist_folder_mode == PlaylistFolderMode.CUSTOM and self.custom_subfolder:
+            safe_folder = sanitize_filename(self.custom_subfolder)
+            return base_dir / safe_folder
+        
+        return base_dir
 
 
-def download_best_quality(url: str):
+@dataclass
+class ProgressEvent:
+    """Evento de progreso emitido durante la descarga."""
+    status: str  # 'extracting', 'starting', 'downloading', 'converting', 'finished', 'error'
+    song_title: str = ""
+    percent: float = 0.0
+    percent_str: str = "0.0%"
+    speed_str: str = ""
+    eta_str: str = ""
+    downloaded_bytes: int = 0
+    total_bytes: int = 0
+    current_item: int = 1
+    total_items: int = 1
+    playlist_title: Optional[str] = None
+    error_message: Optional[str] = None
+    file_path: Optional[str] = None
+
+
+# ============================================================================
+# Utilidades
+# ============================================================================
+
+def sanitize_filename(name: str) -> str:
+    """Elimina caracteres inválidos para nombres de archivo en Windows y otros OS."""
+    cleaned = re.sub(r'[\\/*?:"<>|]', "", name)
+    cleaned = re.sub(r'\s+', " ", cleaned).strip()
+    return cleaned or "audio"
+
+
+def clean_song_title(title: str) -> str:
     """
-    Descarga con la mejor calidad posible (FLAC/WAV si está disponible).
+    Limpia el título de un video de YouTube eliminando etiquetas comunes
+    (e.g., '(Official Video)', '[Lyric Video]', '4K 60FPS', etc.)
     """
-    OUTPUT_DIR.mkdir(exist_ok=True)
-    output_template = str(OUTPUT_DIR / "%(title)s.%(ext)s")
-    
-    command = [
-        "yt-dlp",
-        # Mejor audio disponible sin conversión
-        "-f", "bestaudio",
-        "--extract-audio",
-        # Metadatos
-        "--embed-thumbnail",
-        "--embed-metadata",
-        # Opciones
-        "--ignore-errors",
-        "--no-overwrites",
-        "--restrict-filenames",
-        "-o", output_template,
-        "--progress",
-        url
+    patterns = [
+        r'\s*[\(\[\{](?:official\s+(?:music\s+)?video|video\s+oficial)[\)\]\}]',
+        r'\s*[\(\[\{](?:official\s+audio|audio\s+oficial)[\)\]\}]',
+        r'\s*[\(\[\{](?:official\s+lyric\s+video|lyric\s+video|lyrics|letra)[\)\]\}]',
+        r'\s*[\(\[\{](?:visualizer|audio|remastered|remaster|hd|4k|hq|4k\s+60fps)[\)\]\}]',
+        r'\s*[\(\[\{](?:videoclip|clip\s+oficial|extended\s+version|full\s+album)[\)\]\}]',
+        r'\s*[\(\[\{](?:prod\.\s+by\s+[^)\]}]+)[\)\]\}]',
+        r'^\s*[\(\[\{]HQ[\)\]\}]\s*',
+        r'\|\s*Official\s+Music\s+Video',
+        r'\|\s*Video\s+Oficial',
     ]
+    cleaned = title
+    for pattern in patterns:
+        cleaned = re.sub(pattern, "", cleaned, flags=re.IGNORECASE)
     
-    print(f"\n🎵 Descargando con mejor calidad disponible...")
-    print(f"📁 Destino: {OUTPUT_DIR}")
-    print("-" * 50)
-    
-    subprocess.run(command, check=False)
-    print(f"\n✅ Descarga completada. Archivos en: {OUTPUT_DIR}")
+    cleaned = re.sub(r'\s+', " ", cleaned).strip()
+    return cleaned if cleaned else title
 
 
-def show_help():
-    """Muestra la ayuda del programa."""
-    help_text = """
-🎵 Descargador de Música de YouTube
-====================================
+def get_ffmpeg_directory() -> Optional[str]:
+    """Busca y retorna el directorio que contiene ffmpeg.exe y ffprobe.exe."""
+    # 1. Comprobar si ya está en PATH
+    found = shutil.which("ffmpeg")
+    if found:
+        return str(Path(found).parent)
 
-USO:
-    python music_downloader.py <URL>
-    python music_downloader.py [OPCIÓN] <URL>
+    # 2. Rutas conocidas en Windows (WinGet Packages, Links, Program Files)
+    if sys.platform == "win32":
+        possible_roots = [
+            Path(os.environ.get("LOCALAPPDATA", "")) / "Microsoft" / "WinGet" / "Packages",
+            Path(os.environ.get("LOCALAPPDATA", "")) / "Microsoft" / "WinGet" / "Links",
+            Path(os.environ.get("PROGRAMFILES", "")),
+            Path(os.environ.get("USERPROFILE", "")) / "AppData" / "Local" / "ffmpeg" / "bin",
+        ]
+        for root in possible_roots:
+            if root.exists():
+                try:
+                    for match in root.glob("**/ffmpeg.exe"):
+                        return str(match.parent)
+                except Exception:
+                    pass
+    return None
 
-OPCIONES:
-    -h, --help      Muestra esta ayuda
-    -b, --best      Descarga con la mejor calidad sin convertir
-    
-EJEMPLOS:
-    # Descargar un video
-    python music_downloader.py "https://www.youtube.com/watch?v=dQw4w9WgXcQ"
-    
-    # Descargar una playlist completa
-    python music_downloader.py "https://www.youtube.com/playlist?list=PLxxxxxx"
-    
-    # Descargar con máxima calidad (sin conversión a MP3)
-    python music_downloader.py -b "https://www.youtube.com/watch?v=VIDEO_ID"
 
-NOTAS:
-    - Por defecto descarga en MP3 @ 320kbps
-    - Los archivos se guardan en la carpeta 'Musica/'
-    - Soporta videos individuales y playlists
+def check_and_ensure_dependencies() -> bool:
+    """Verifica si yt_dlp, ffmpeg y mutagen están disponibles en el entorno."""
+    # Añadir rutas de Scripts de Python y WinGet al PATH en Windows si no están
+    if sys.platform == "win32":
+        extra_paths = [
+            Path(os.environ.get("APPDATA", "")) / "Python" / f"Python{sys.version_info.major}{sys.version_info.minor}" / "Scripts",
+            Path(os.environ.get("LOCALAPPDATA", "")) / "Microsoft" / "WinGet" / "Links",
+            Path(os.environ.get("PROGRAMFILES", "")) / "ffmpeg" / "bin",
+            Path(os.environ.get("USERPROFILE", "")) / "AppData" / "Local" / "ffmpeg" / "bin",
+        ]
+        for p in extra_paths:
+            if p.exists() and str(p) not in os.environ.get("PATH", ""):
+                os.environ["PATH"] = str(p) + os.pathsep + os.environ.get("PATH", "")
+
+    # Verificar si yt_dlp se puede importar
+    try:
+        import yt_dlp
+    except ImportError:
+        print("❌ Error: La librería 'yt-dlp' no está instalada en el entorno de Python.")
+        print("   Instálala con: pip install yt-dlp")
+        return False
+
+    # Verificar mutagen para carátulas y metadatos avanzados
+    try:
+        import mutagen
+    except ImportError:
+        print("⚠️ Advertencia: 'mutagen' no está instalado. Es recomendado para incrustar carátulas.")
+        print("   Instálalo con: pip install mutagen")
+
+    # Verificar si ffmpeg está en el PATH o en ubicaciones conocidas
+    ffmpeg_dir = get_ffmpeg_directory()
+    if ffmpeg_dir:
+        if ffmpeg_dir not in os.environ.get("PATH", ""):
+            os.environ["PATH"] = ffmpeg_dir + os.pathsep + os.environ.get("PATH", "")
+        return True
+
+    print("⚠️ Advertencia: 'ffmpeg' no se encontró en el PATH del sistema.")
+    print("   La conversión y etiquetado de audio requieren FFmpeg.")
+    print("   Instálalo con: winget install Gyan.FFmpeg.Essentials")
+    return False
+
+
+# ============================================================================
+# Motor de Descargas (MusicDownloader)
+# ============================================================================
+
+class MusicDownloader:
     """
-    print(help_text)
+    Motor principal de descargas musicales basado en la API nativa de yt-dlp.
+    """
+
+    def __init__(
+        self,
+        config: Optional[DownloadConfig] = None,
+        progress_callback: Optional[Callable[[ProgressEvent], None]] = None,
+    ):
+        self.config = config or DownloadConfig()
+        self.progress_callback = progress_callback
+        self.current_playlist_title: Optional[str] = None
+        self.current_item_index: int = 1
+        self.total_playlist_items: int = 1
+        self.current_song_title: str = ""
+
+    def _emit_event(self, event: ProgressEvent):
+        """Emite un evento de progreso al callback configurado si existe."""
+        if self.progress_callback:
+            try:
+                self.progress_callback(event)
+            except Exception as e:
+                print(f"[Callback Error]: {e}", file=sys.stderr)
+
+    def extract_info(self, url_or_search: str) -> Dict[str, Any]:
+        """
+        Extrae información y metadatos de un video, búsqueda o playlist
+        sin descargar los archivos.
+        """
+        import yt_dlp
+
+        query = url_or_search.strip()
+        if not (query.startswith("http://") or query.startswith("https://")):
+            query = f"ytsearch1:{query}"
+
+        ydl_opts = {
+            "extract_flat": "in_playlist",
+            "skip_download": True,
+            "quiet": True,
+            "no_warnings": True,
+        }
+
+        ffmpeg_dir = get_ffmpeg_directory()
+        if ffmpeg_dir:
+            ydl_opts["ffmpeg_location"] = ffmpeg_dir
+
+        with yt_dlp.YoutubeDL(ydl_opts) as ydl:
+            info = ydl.extract_info(query, download=False)
+            if not info:
+                return {}
+
+            # Si es búsqueda individual o video y no trajo miniatura directa, resolverla
+            if "entries" in info and info.get("entries"):
+                for entry in info["entries"]:
+                    if entry and not entry.get("thumbnail") and entry.get("id"):
+                        entry["thumbnail"] = f"https://i.ytimg.com/vi/{entry['id']}/hqdefault.jpg"
+            elif not info.get("thumbnail") and info.get("id"):
+                info["thumbnail"] = f"https://i.ytimg.com/vi/{info['id']}/hqdefault.jpg"
+
+            return info
+
+    def _on_yt_progress(self, d: Dict[str, Any]):
+        """Hook interno de progreso de yt-dlp."""
+        status = d.get("status")
+
+        if status == "downloading":
+            total_bytes = d.get("total_bytes") or d.get("total_bytes_estimate") or 0
+            downloaded = d.get("downloaded_bytes") or 0
+            
+            percent = (downloaded / total_bytes * 100) if total_bytes > 0 else 0.0
+            
+            raw_percent_str = d.get("_percent_str", f"{percent:.1f}%")
+            clean_percent_str = re.sub(r'\x1b\[[0-9;]*m', '', raw_percent_str).strip()
+            
+            speed_str = re.sub(r'\x1b\[[0-9;]*m', '', d.get("_speed_str", "N/A")).strip()
+            eta_str = re.sub(r'\x1b\[[0-9;]*m', '', d.get("_eta_str", "N/A")).strip()
+
+            event = ProgressEvent(
+                status="downloading",
+                song_title=self.current_song_title,
+                percent=percent,
+                percent_str=clean_percent_str,
+                speed_str=speed_str,
+                eta_str=eta_str,
+                downloaded_bytes=downloaded,
+                total_bytes=total_bytes,
+                current_item=self.current_item_index,
+                total_items=self.total_playlist_items,
+                playlist_title=self.current_playlist_title,
+            )
+            self._emit_event(event)
+
+        elif status == "finished":
+            event = ProgressEvent(
+                status="converting",
+                song_title=self.current_song_title,
+                percent=100.0,
+                percent_str="100%",
+                current_item=self.current_item_index,
+                total_items=self.total_playlist_items,
+                playlist_title=self.current_playlist_title,
+                file_path=d.get("filename"),
+            )
+            self._emit_event(event)
+
+    def _build_ydl_options(self, target_dir: Path) -> Dict[str, Any]:
+        """Construye las opciones de configuración para YoutubeDL."""
+        target_dir.mkdir(parents=True, exist_ok=True)
+        
+        output_template = str(target_dir / "%(title)s.%(ext)s")
+
+        postprocessors = []
+
+        # 1. Extracción y conversión de audio
+        is_lossless = self.config.audio_format in [AudioFormat.FLAC, AudioFormat.WAV]
+        audio_codec = self.config.audio_format.value
+        
+        extract_audio_pp = {
+            "key": "FFmpegExtractAudio",
+            "preferredcodec": audio_codec,
+        }
+        if not is_lossless and self.config.audio_quality != AudioQuality.BEST:
+            extract_audio_pp["preferredquality"] = self.config.audio_quality.value
+
+        postprocessors.append(extract_audio_pp)
+
+        # 2. Metadatos
+        if self.config.embed_metadata:
+            postprocessors.append({
+                "key": "FFmpegMetadata",
+                "add_metadata": True,
+            })
+
+        # 3. Miniatura / Carátula
+        if self.config.embed_thumbnail and self.config.audio_format in [AudioFormat.MP3, AudioFormat.M4A, AudioFormat.FLAC]:
+            postprocessors.append({
+                "key": "FFmpegThumbnailsConvertor",
+                "format": "jpg",
+                "when": "before_dl",
+            })
+            postprocessors.append({
+                "key": "EmbedThumbnail",
+                "already_have_thumbnail": False,
+            })
+
+        ydl_opts: Dict[str, Any] = {
+            "format": "bestaudio/best",
+            "outtmpl": output_template,
+            "postprocessors": postprocessors,
+            "progress_hooks": [self._on_yt_progress],
+            "ignoreerrors": True,
+            "nooverwrites": True,
+            "restrictfilenames": False,
+            "windowsfilenames": True,
+            "writethumbnail": self.config.embed_thumbnail,
+            "retries": self.config.max_retries,
+            "fragment_retries": self.config.max_retries,
+            "quiet": True,
+            "no_warnings": True,
+        }
+
+        # Especificar ubicación exacta de FFmpeg para que yt-dlp nunca falle
+        ffmpeg_dir = get_ffmpeg_directory()
+        if ffmpeg_dir:
+            ydl_opts["ffmpeg_location"] = ffmpeg_dir
+
+        return ydl_opts
+
+    def download(
+        self,
+        url_or_search: str,
+        config_override: Optional[DownloadConfig] = None,
+    ) -> Dict[str, Any]:
+        """
+        Ejecuta la descarga de un video, búsqueda o playlist completa.
+        """
+        import yt_dlp
+
+        active_config = config_override or self.config
+        query = url_or_search.strip()
+
+        if not (query.startswith("http://") or query.startswith("https://")):
+            query = f"ytsearch1:{query}"
+
+        # 1. Extraer metadatos preliminares
+        self._emit_event(ProgressEvent(status="extracting", song_title="Consultando información..."))
+        
+        try:
+            info = self.extract_info(query)
+        except Exception as e:
+            err_msg = f"Error al obtener información de la URL/Búsqueda: {e}"
+            self._emit_event(ProgressEvent(status="error", error_message=err_msg))
+            return {"success": False, "error": err_msg, "downloaded": [], "failed": []}
+
+        if not info:
+            err_msg = "No se encontró ningún video o contenido disponible."
+            self._emit_event(ProgressEvent(status="error", error_message=err_msg))
+            return {"success": False, "error": err_msg, "downloaded": [], "failed": []}
+
+        # 2. Detectar si es playlist
+        is_playlist = "_type" in info and info["_type"] == "playlist" or "entries" in info
+        entries = info.get("entries", []) if is_playlist else [info]
+        entries = [e for e in entries if e]
+        self.total_playlist_items = len(entries) if entries else 1
+        
+        if is_playlist:
+            self.current_playlist_title = info.get("title") or "Playlist"
+        else:
+            self.current_playlist_title = None
+
+        # 3. Determinar directorio de destino
+        target_dir = active_config.resolve_output_path(self.current_playlist_title)
+
+        ydl_opts = self._build_ydl_options(target_dir)
+
+        downloaded_items: List[str] = []
+        failed_items: List[str] = []
+
+        # 4. Iniciar la descarga con yt_dlp
+        with yt_dlp.YoutubeDL(ydl_opts) as ydl:
+            for idx, entry in enumerate(entries, start=1):
+                self.current_item_index = idx
+                raw_title = entry.get("title", f"Pista {idx}")
+                self.current_song_title = clean_song_title(raw_title) if active_config.clean_filenames else raw_title
+                
+                self._emit_event(ProgressEvent(
+                    status="starting",
+                    song_title=self.current_song_title,
+                    current_item=self.current_item_index,
+                    total_items=self.total_playlist_items,
+                    playlist_title=self.current_playlist_title,
+                ))
+
+                entry_url = entry.get("webpage_url") or entry.get("url") or (f"https://www.youtube.com/watch?v={entry.get('id')}" if entry.get('id') else query)
+
+                try:
+                    ret_code = ydl.download([entry_url])
+                    if ret_code == 0:
+                        downloaded_items.append(self.current_song_title)
+                        self._emit_event(ProgressEvent(
+                            status="finished",
+                            song_title=self.current_song_title,
+                            percent=100.0,
+                            percent_str="100%",
+                            current_item=self.current_item_index,
+                            total_items=self.total_playlist_items,
+                            playlist_title=self.current_playlist_title,
+                        ))
+                    else:
+                        failed_items.append(self.current_song_title)
+                except Exception as ex:
+                    failed_items.append(self.current_song_title)
+                    self._emit_event(ProgressEvent(
+                        status="error",
+                        song_title=self.current_song_title,
+                        error_message=str(ex),
+                        current_item=self.current_item_index,
+                        total_items=self.total_playlist_items,
+                    ))
+
+        success = len(downloaded_items) > 0 or (len(failed_items) == 0 and len(entries) == 0)
+        return {
+            "success": success,
+            "target_dir": str(target_dir),
+            "playlist_title": self.current_playlist_title,
+            "total_items": self.total_playlist_items,
+            "downloaded": downloaded_items,
+            "failed": failed_items,
+        }
+
+
+# ============================================================================
+# Interfaz de Consola y Modo Interactivo
+# ============================================================================
+
+def console_progress_printer(event: ProgressEvent):
+    """Callback para mostrar barras y estados limpios en consola."""
+    if event.status == "extracting":
+        print(f"\r🔍 {event.song_title}...", end="", flush=True)
+    elif event.status == "starting":
+        prefix = f"[{event.current_item}/{event.total_items}] " if event.total_items > 1 else ""
+        print(f"\n🎵 {prefix}Iniciando: {event.song_title}")
+    elif event.status == "downloading":
+        bar_length = 25
+        filled = int(bar_length * (event.percent / 100.0))
+        bar = "█" * filled + "░" * (bar_length - filled)
+        sys.stdout.write(
+            f"\r   [{bar}] {event.percent_str:>6} | Vel: {event.speed_str:<9} | ETA: {event.eta_str:<6}"
+        )
+        sys.stdout.flush()
+    elif event.status == "converting":
+        print(f"\n   ⚙️ Procesando audio, metadatos y carátula...")
+    elif event.status == "finished":
+        print(f"   ✅ ¡Completado!")
+    elif event.status == "error":
+        print(f"\n   ❌ Error: {event.error_message}")
+
+
+def interactive_wizard() -> None:
+    """Guía interactiva paso a paso para el usuario en consola."""
+    print("=" * 60)
+    print("🎵  DESCARGADOR DE MÚSICA DE ALTA CALIDAD")
+    print("=" * 60)
+
+    # 1. URL o Término de búsqueda
+    while True:
+        target = input("\n🔗 Ingresa la URL de YouTube o el Nombre de la Canción/Artista:\n👉 ").strip()
+        if target:
+            break
+        print("⚠️ Por favor ingresa una URL o término válido.")
+
+    # 2. Selección de Formato
+    print("\n🎧 Selecciona el formato de audio:")
+    print("  [1] MP3 (Recomendado - Máxima compatibilidad)")
+    print("  [2] M4A / AAC (Excelente calidad y compresión)")
+    print("  [3] FLAC (Sin pérdida de calidad - Lossless)")
+    print("  [4] WAV (Audio puro sin compresión)")
+    print("  [5] OPUS (Formato moderno y ligero)")
+    fmt_choice = input("Opción [1-5] (default: 1): ").strip()
+    
+    fmt_map = {
+        "1": AudioFormat.MP3,
+        "2": AudioFormat.M4A,
+        "3": AudioFormat.FLAC,
+        "4": AudioFormat.WAV,
+        "5": AudioFormat.OPUS,
+    }
+    selected_format = fmt_map.get(fmt_choice, AudioFormat.MP3)
+
+    # 3. Selección de Calidad (si aplica)
+    selected_quality = AudioQuality.Q320
+    if selected_format in [AudioFormat.MP3, AudioFormat.M4A, AudioFormat.OPUS]:
+        print(f"\n🎚️ Selecciona la calidad de audio para {selected_format.value.upper()}:")
+        print("  [1] 320 kbps (Máxima calidad de estudio)")
+        print("  [2] 256 kbps (Muy alta calidad)")
+        print("  [3] 192 kbps (Calidad estándar / CD)")
+        print("  [4] 128 kbps (Ligero)")
+        print("  [5] Máxima original de YouTube sin re-comprimir")
+        q_choice = input("Opción [1-5] (default: 1): ").strip()
+        q_map = {
+            "1": AudioQuality.Q320,
+            "2": AudioQuality.Q256,
+            "3": AudioQuality.Q192,
+            "4": AudioQuality.Q128,
+            "5": AudioQuality.BEST,
+        }
+        selected_quality = q_map.get(q_choice, AudioQuality.Q320)
+
+    # 4. Organización de Carpetas para Playlists
+    folder_mode = PlaylistFolderMode.AUTO_PLAYLIST_NAME
+    custom_subfolder = None
+
+    print("\n📁 Organización de carpetas:")
+    print("  [1] Automático (Si es playlist, crear una carpeta con su nombre)")
+    print("  [2] Guardar todo directamente en la raíz de 'Musica/'")
+    print("  [3] Guardar en una subcarpeta personalizada específica")
+    f_choice = input("Opción [1-3] (default: 1): ").strip()
+
+    if f_choice == "2":
+        folder_mode = PlaylistFolderMode.ROOT
+    elif f_choice == "3":
+        folder_mode = PlaylistFolderMode.CUSTOM
+        custom_subfolder = input("Nombre de la subcarpeta dentro de 'Musica/': ").strip()
+
+    config = DownloadConfig(
+        output_dir=DEFAULT_OUTPUT_DIR,
+        audio_format=selected_format,
+        audio_quality=selected_quality,
+        embed_thumbnail=True,
+        embed_metadata=True,
+        clean_filenames=True,
+        playlist_folder_mode=folder_mode,
+        custom_subfolder=custom_subfolder,
+    )
+
+    downloader = MusicDownloader(config=config, progress_callback=console_progress_printer)
+    
+    print("\n" + "-" * 60)
+    print(f"🚀 Iniciando proceso...")
+    print(f"📂 Destino base: {DEFAULT_OUTPUT_DIR}")
+    print(f"🎧 Formato: {selected_format.value.upper()} ({selected_quality.value if selected_quality != AudioQuality.BEST else 'Original'})")
+    print("-" * 60)
+
+    result = downloader.download(target)
+
+    print("\n" + "=" * 60)
+    if result["success"]:
+        print(f"🎉 ¡Descarga finalizada con éxito!")
+        print(f"📁 Guardado en: {result['target_dir']}")
+        print(f"✅ Canciones descargadas: {len(result['downloaded'])}")
+        if result["failed"]:
+            print(f"⚠️ Canciones omitidas/fallidas: {len(result['failed'])}")
+    else:
+        print(f"❌ La descarga no se pudo completar o tuvo errores.")
+    print("=" * 60)
+
+    while True:
+        again = input("\n¿Deseas descargar otra canción o playlist? (s/n): ").strip().lower()
+        if again in ["s", "si", "y", "yes"]:
+            interactive_wizard()
+            break
+        elif again in ["n", "no"]:
+            print("\n👋 ¡Hasta pronto!")
+            break
 
 
 def main():
-    """Función principal."""
-    if len(sys.argv) < 2:
-        print("❌ Error: Debes proporcionar una URL")
-        print("   Uso: python music_downloader.py <URL>")
-        print("   Ayuda: python music_downloader.py --help")
+    """Punto de entrada principal con soporte de flags CLI y modo interactivo."""
+    if not check_and_ensure_dependencies():
         sys.exit(1)
+
+    parser = argparse.ArgumentParser(
+        description="🎵 Descargador de Música de Alta Calidad con yt-dlp",
+        formatter_class=argparse.RawTextHelpFormatter,
+    )
     
-    arg = sys.argv[1]
+    parser.add_argument(
+        "query",
+        nargs="?",
+        default=None,
+        help="URL del video/playlist de YouTube o nombre de la canción/artista",
+    )
+    parser.add_argument(
+        "-f", "--format",
+        choices=["mp3", "m4a", "flac", "wav", "opus"],
+        default="mp3",
+        help="Formato de audio de salida (default: mp3)",
+    )
+    parser.add_argument(
+        "-q", "--quality",
+        choices=["320", "256", "192", "128", "best"],
+        default="320",
+        help="Calidad de audio / bitrate (default: 320)",
+    )
+    parser.add_argument(
+        "-o", "--output",
+        default=None,
+        help="Directorio de destino personalizado (default: ./Musica)",
+    )
+    parser.add_argument(
+        "--playlist-mode",
+        choices=["auto", "root", "custom"],
+        default="auto",
+        help="Organización de carpetas para playlists:\n"
+             "  auto: Crea una subcarpeta con el nombre de la playlist\n"
+             "  root: Guarda todo en la carpeta raíz\n"
+             "  custom: Guarda en una subcarpeta dada por --subfolder",
+    )
+    parser.add_argument(
+        "--subfolder",
+        default=None,
+        help="Nombre de subcarpeta cuando se usa --playlist-mode custom",
+    )
+    parser.add_argument(
+        "-i", "--interactive",
+        action="store_true",
+        help="Iniciar el asistente interactivo",
+    )
+
+    args = parser.parse_args()
+
+    # Si no se pasa URL ni flag interactivo, iniciar el asistente interactivo
+    if args.interactive or not args.query:
+        interactive_wizard()
+        return
+
+    # Modo CLI no interactivo
+    output_dir = Path(args.output).resolve() if args.output else DEFAULT_OUTPUT_DIR
     
-    # Mostrar ayuda
-    if arg in ["-h", "--help"]:
-        show_help()
-        sys.exit(0)
+    config = DownloadConfig(
+        output_dir=output_dir,
+        audio_format=AudioFormat(args.format),
+        audio_quality=AudioQuality(args.quality),
+        embed_thumbnail=True,
+        embed_metadata=True,
+        clean_filenames=True,
+        playlist_folder_mode=PlaylistFolderMode(args.playlist_mode),
+        custom_subfolder=args.subfolder,
+    )
+
+    downloader = MusicDownloader(config=config, progress_callback=console_progress_printer)
     
-    # Verificar dependencias
-    if not check_dependencies():
-        sys.exit(1)
+    print(f"\n🎵 Descargador de Música")
+    print(f"📁 Destino base: {output_dir}")
+    print(f"🎧 Formato: {args.format.upper()} @ {args.quality}kbps")
+    print("-" * 50)
     
-    # Modo mejor calidad
-    if arg in ["-b", "--best"]:
-        if len(sys.argv) < 3:
-            print("❌ Error: Falta la URL")
-            sys.exit(1)
-        download_best_quality(sys.argv[2])
+    result = downloader.download(args.query)
+    
+    print("\n" + "=" * 50)
+    if result["success"]:
+        print("✅ ¡Descarga completada!")
+        print(f"📂 Guardado en: {result['target_dir']}")
+        print(f"🎶 Descargadas: {len(result['downloaded'])}")
     else:
-        # Descarga estándar MP3 320kbps
-        download_music(arg)
+        print("⚠️ Hubo inconvenientes durante la descarga.")
 
 
 if __name__ == "__main__":
