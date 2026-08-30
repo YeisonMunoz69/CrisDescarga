@@ -32,11 +32,12 @@ if sys.platform == "win32":
         pass
 
 
-# ============================================================================
-# Constantes y Enums
-# ============================================================================
-
-DEFAULT_OUTPUT_DIR = Path(__file__).resolve().parent / "Musica"
+# Si está dentro de la carpeta codigo/, guardar en la raíz del proyecto
+_current_dir = Path(__file__).resolve().parent
+if _current_dir.name in ["codigo", "src"]:
+    DEFAULT_OUTPUT_DIR = _current_dir.parent / "Musica"
+else:
+    DEFAULT_OUTPUT_DIR = _current_dir / "Musica"
 
 class AudioFormat(str, Enum):
     MP3 = "mp3"

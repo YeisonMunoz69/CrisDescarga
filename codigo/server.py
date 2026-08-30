@@ -591,9 +591,9 @@ def start_server(host: str = "127.0.0.1", port: int = 8000, open_browser: bool =
     selected_port = find_available_port(port, host=host)
 
     print("=" * 65)
-    print("🎵  CRISDESCARGA — SERVIDOR WEB LOCAL")
-    print(f"🚀  Servidor activo en: http://{host}:{selected_port}")
-    print(f"📁  Carpeta de música: {DEFAULT_OUTPUT_DIR}")
+    print("CRISDESCARGA — SERVIDOR WEB LOCAL")
+    print(f"Servidor activo en: http://{host}:{selected_port}")
+    print(f"Carpeta de música: {DEFAULT_OUTPUT_DIR}")
     print("=" * 65)
 
     if open_browser:

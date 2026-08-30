@@ -1,0 +1,5 @@
+[Autorun]
+Icon=app.ico
+Label=CrisDescarga
+Open=Iniciar-Aplicacion-web.bat
+Action=Iniciar CrisDescarga
