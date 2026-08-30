@@ -1,0 +1,149 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>CrisDescarga</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      width: 320px;
+      background: #0b0b0b;
+      color: #ffffff;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      padding: 16px;
+    }
+    .header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      border-bottom: 1px solid rgba(255, 255, 255, 0.1);
+      padding-bottom: 12px;
+      margin-bottom: 14px;
+    }
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+    .logo-icon { width: 22px; height: 22px; }
+    .brand-title { font-size: 15px; font-weight: 700; letter-spacing: -0.3px; }
+    .status-badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      font-size: 11px;
+      padding: 3px 8px;
+      border-radius: 20px;
+      background: rgba(255, 255, 255, 0.06);
+    }
+    .status-dot {
+      width: 7px;
+      height: 7px;
+      border-radius: 50%;
+      background: #6b7280;
+    }
+    .status-dot.online { background: #22c55e; box-shadow: 0 0 6px #22c55e; }
+    .status-dot.offline { background: #ef4444; }
+    .track-preview {
+      background: #141414;
+      border: 1px solid rgba(255, 255, 255, 0.08);
+      border-radius: 8px;
+      padding: 12px;
+      margin-bottom: 14px;
+    }
+    .track-label {
+      font-size: 10px;
+      text-transform: uppercase;
+      letter-spacing: 0.5px;
+      color: #888;
+      margin-bottom: 4px;
+    }
+    .track-title {
+      font-size: 13px;
+      font-weight: 600;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      color: #fff;
+    }
+    .btn-download {
+      width: 100%;
+      background: #fc0133;
+      color: #fff;
+      border: none;
+      border-radius: 8px;
+      padding: 12px;
+      font-size: 13px;
+      font-weight: 600;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      transition: background 0.2s ease, transform 0.1s ease;
+      box-shadow: 0 4px 14px rgba(252, 1, 51, 0.35);
+    }
+    .btn-download:hover { background: #e0002d; transform: translateY(-1px); }
+    .btn-download:disabled { opacity: 0.5; cursor: not-allowed; transform: none; }
+    .settings-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-top: 12px;
+      font-size: 11px;
+      color: #aaa;
+    }
+    .checkbox-label {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      cursor: pointer;
+    }
+    .checkbox-label input { accent-color: #fc0133; }
+    .footer-msg {
+      margin-top: 12px;
+      font-size: 10px;
+      color: #666;
+      text-align: center;
+    }
+  </style>
+</head>
+<body>
+  <div class="header">
+    <div class="brand">
+      <svg class="logo-icon" fill="#FC0133" viewBox="-7.36 -7.36 46.72 46.72">
+        <path d="M0 16q0 2.912 1.824 5.088t4.576 2.752q0.032 0 0.032-0.032v-0.064t0.032-0.032q0.544-1.344 1.344-2.176t2.208-1.184v-2.336q0-2.496 1.728-4.256t4.256-1.76 4.256 1.76 1.76 4.256v2.336q1.376 0.384 2.176 1.216t1.344 2.144l0.096 0.288h0.384q2.464 0 4.224-1.76t1.76-4.224v-2.016q0-2.464-1.76-4.224t-4.224-1.76q-0.096 0-0.32 0.032 0.32-1.152 0.32-2.048 0-3.296-2.368-5.632t-5.632-2.368q-2.88 0-5.056 1.824t-2.784 4.544q-1.152-0.352-2.176-0.352-3.296 0-5.664 2.336t-2.336 5.664v1.984zM10.016 25.824q-0.096 0.928 0.576 1.6l4 4q0.576 0.576 1.408 0.576t1.408-0.576l4-4q0.672-0.672 0.608-1.6-0.064-0.928-0.736-1.504t-1.6-0.48-1.504 0.672l-0.192 0.192v-6.304q0-0.832-0.576-1.408t-1.408-0.576-1.408 0.576-0.576 1.408v6.304l-0.192-0.192q-0.672-0.672-1.6-0.672t-1.6 0.672q-0.576 0.576-0.576 1.408z"></path>
+      </svg>
+      <span class="brand-title">CrisDescarga</span>
+    </div>
+    <div class="status-badge">
+      <div id="statusDot" class="status-dot"></div>
+      <span id="statusText">Comprobando...</span>
+    </div>
+  </div>
+
+  <div class="track-preview">
+    <div class="track-label">Pista Detectada</div>
+    <div id="trackTitle" class="track-title">Buscando canción activa...</div>
+  </div>
+
+  <button id="btnDownload" class="btn-download" disabled>
+    Descargar Pista Actual (1 Clic)
+  </button>
+
+  <div class="settings-row">
+    <label class="checkbox-label">
+      <input type="checkbox" id="checkDuplicates" checked>
+      <span>Evitar canciones repetidas</span>
+    </label>
+    <span>320 kbps MP3</span>
+  </div>
+
+  <div class="footer-msg">
+    Guarda directamente en la raíz de tu carpeta Musica/
+  </div>
+
+  <script src="popup.js"></script>
+</body>
+</html>

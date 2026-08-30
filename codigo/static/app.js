@@ -92,6 +92,7 @@ document.addEventListener("DOMContentLoaded", () => {
   // ========================================================================
   // Estado de la Aplicación
   // ========================================================================
+  let isShuttingDown = false;
   const state = {
     format: "mp3",
     quality: "320",
@@ -643,6 +644,7 @@ document.addEventListener("DOMContentLoaded", () => {
   });
 
   btnConfirmShutdown.addEventListener("click", async () => {
+    isShuttingDown = true;
     btnConfirmShutdown.disabled = true;
     btnConfirmShutdown.textContent = "Apagando...";
 
@@ -735,4 +737,14 @@ document.addEventListener("DOMContentLoaded", () => {
   // ========================================================================
   initProgressStream();
   loadLibrary();
+  // ========================================================================
+  // Protección contra Cierre Accidental de la Pestaña
+  // ========================================================================
+  window.addEventListener("beforeunload", (e) => {
+    if (isShuttingDown) return;
+    e.preventDefault();
+    const msg = "¡NO olvides apagar el programa!";
+    e.returnValue = msg;
+    return msg;
+  });
 });

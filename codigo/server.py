@@ -600,7 +600,29 @@ def start_server(host: str = "127.0.0.1", port: int = 8000, open_browser: bool =
         def _open():
             import time
             time.sleep(1.0)
-            webbrowser.open(f"http://{host}:{selected_port}")
+            app_url = f"http://{host}:{selected_port}"
+            ext_dir = Path(__file__).resolve().parent / "extension"
+            
+            opened = False
+            if sys.platform == "win32" and ext_dir.exists():
+                browsers = [
+                    r"C:\Program Files\Google\Chrome\Application\chrome.exe",
+                    r"C:\Program Files (x86)\Google\Chrome\Application\chrome.exe",
+                    os.path.expandvars(r"%LOCALAPPDATA%\Google\Chrome\Application\chrome.exe"),
+                    r"C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe",
+                    r"C:\Program Files\Microsoft\Edge\Application\msedge.exe",
+                    r"C:\Program Files\BraveSoftware\Brave-Browser\Application\brave.exe",
+                ]
+                for b_path in browsers:
+                    if os.path.exists(b_path):
+                        try:
+                            subprocess.Popen([b_path, f"--load-extension={ext_dir}", app_url])
+                            opened = True
+                            break
+                        except Exception:
+                            pass
+            if not opened:
+                webbrowser.open(app_url)
         
         threading.Thread(target=_open, daemon=True).start()
 
