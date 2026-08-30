@@ -104,9 +104,17 @@ document.addEventListener("DOMContentLoaded", () => {
     playlistEntries: [],
     selectedIndices: new Set(),
     currentPage: 1,
-    pageSize: 12,
+    pageSize: 4,
     pendingDownloadPayload: null,
   };
+
+  // Helper para formatear segundos a MM:SS
+  function formatDuration(sec) {
+    if (!sec || isNaN(sec)) return "";
+    const m = Math.floor(sec / 60);
+    const s = Math.floor(sec % 60);
+    return `${m}:${s < 10 ? "0" : ""}${s}`;
+  }
 
   // ========================================================================
   // Configuración de Toggles de Opciones Avanzadas
@@ -288,7 +296,7 @@ document.addEventListener("DOMContentLoaded", () => {
     }
   }
 
-  // Paginación y Renderizado de Canciones de Playlist
+  // Paginación y Renderizado de Canciones de Playlist con Miniaturas
   function renderPlaylistPage() {
     const total = state.playlistEntries.length;
     const totalPages = Math.max(1, Math.ceil(total / state.pageSize));
@@ -302,13 +310,24 @@ document.addEventListener("DOMContentLoaded", () => {
     currentSlice.forEach((item, idx) => {
       const realIndex = startIndex + idx + 1;
       const isChecked = state.selectedIndices.has(realIndex);
+      const thumbUrl = item.thumbnail || (item.id ? `https://i.ytimg.com/vi/${item.id}/hqdefault.jpg` : "https://i.ytimg.com/vi/placeholder/hqdefault.jpg");
+      const durStr = item.duration_seconds ? formatDuration(item.duration_seconds) : "";
 
       const card = document.createElement("div");
-      card.className = `playlist-track-checkbox-item ${isChecked ? "" : "unchecked"}`;
+      card.className = `playlist-track-card ${isChecked ? "checked" : "unchecked"}`;
       card.innerHTML = `
-        <input type="checkbox" class="track-custom-checkbox" data-index="${realIndex}" ${isChecked ? "checked" : ""}>
-        <span class="track-index-label">${realIndex}.</span>
-        <span class="track-name-label" title="${item.title}">${item.title}</span>
+        <div class="track-card-thumb-box">
+          <img class="track-card-img" src="${thumbUrl}" alt="Portada" loading="lazy" onerror="this.src='https://i.ytimg.com/vi/placeholder/hqdefault.jpg'">
+          <span class="track-card-idx">#${realIndex}</span>
+          ${durStr ? `<span class="track-card-duration">${durStr}</span>` : ""}
+        </div>
+        <div class="track-card-body">
+          <div class="track-card-title" title="${item.title}">${item.title}</div>
+          <div class="track-card-uploader">${item.uploader || "YouTube"}</div>
+        </div>
+        <div class="track-card-action">
+          <input type="checkbox" class="track-custom-checkbox" data-index="${realIndex}" ${isChecked ? "checked" : ""}>
+        </div>
       `;
 
       card.addEventListener("click", (e) => {
@@ -339,8 +358,10 @@ document.addEventListener("DOMContentLoaded", () => {
     if (isChecked) {
       state.selectedIndices.add(index);
       cardEl.classList.remove("unchecked");
+      cardEl.classList.add("checked");
     } else {
       state.selectedIndices.delete(index);
+      cardEl.classList.remove("checked");
       cardEl.classList.add("unchecked");
     }
     updateSelectionCounters();

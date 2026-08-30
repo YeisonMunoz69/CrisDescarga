@@ -112,18 +112,23 @@ class ProgressEvent:
 # Utilidades
 # ============================================================================
 
-def sanitize_filename(name: str) -> str:
+def sanitize_filename(name: Optional[str]) -> str:
     """Elimina caracteres inválidos para nombres de archivo en Windows y otros OS."""
-    cleaned = re.sub(r'[\\/*?:"<>|]', "", name)
+    if not name or not isinstance(name, str):
+        return "audio"
+    cleaned = re.sub(r'[\\/*?:"<>|]', "", str(name))
     cleaned = re.sub(r'\s+', " ", cleaned).strip()
     return cleaned or "audio"
 
 
-def clean_song_title(title: str) -> str:
+def clean_song_title(title: Optional[str]) -> str:
     """
     Limpia el título de un video de YouTube eliminando etiquetas comunes
     (e.g., '(Official Video)', '[Lyric Video]', '4K 60FPS', etc.)
     """
+    if not title or not isinstance(title, str):
+        return str(title) if title is not None else "Audio"
+        
     patterns = [
         r'\s*[\(\[\{](?:official\s+(?:music\s+)?video|video\s+oficial)[\)\]\}]',
         r'\s*[\(\[\{](?:official\s+audio|audio\s+oficial)[\)\]\}]',
@@ -135,7 +140,7 @@ def clean_song_title(title: str) -> str:
         r'\|\s*Official\s+Music\s+Video',
         r'\|\s*Video\s+Oficial',
     ]
-    cleaned = title
+    cleaned = str(title)
     for pattern in patterns:
         cleaned = re.sub(pattern, "", cleaned, flags=re.IGNORECASE)
     

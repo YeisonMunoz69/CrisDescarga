@@ -339,8 +339,16 @@ async def extract_metadata(req: InfoRequest):
 
         formatted_entries = []
         for idx, item in enumerate(entries, start=1):
-            # Obtener o resolver miniatura
+            if not item or not isinstance(item, dict):
+                continue
             item_id = item.get("id")
+            raw_title = item.get("title")
+            if not raw_title or not isinstance(raw_title, str):
+                raw_title = f"Pista {idx}" if not item_id else f"Pista ({item_id})"
+            
+            clean_title_str = clean_song_title(raw_title)
+
+            # Obtener o resolver miniatura
             thumb_url = item.get("thumbnail")
             if not thumb_url and item.get("thumbnails") and isinstance(item["thumbnails"], list) and len(item["thumbnails"]) > 0:
                 thumb_url = item["thumbnails"][-1].get("url")
@@ -349,9 +357,9 @@ async def extract_metadata(req: InfoRequest):
 
             formatted_entries.append({
                 "index": idx,
-                "title": clean_song_title(item.get("title", f"Pista {idx}")),
-                "raw_title": item.get("title", ""),
-                "duration_seconds": item.get("duration", 0),
+                "title": clean_title_str,
+                "raw_title": raw_title,
+                "duration_seconds": item.get("duration") or 0,
                 "uploader": item.get("uploader") or item.get("channel") or "YouTube",
                 "thumbnail": thumb_url,
                 "id": item_id,
