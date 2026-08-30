@@ -601,7 +601,7 @@ def start_server(host: str = "127.0.0.1", port: int = 8000, open_browser: bool =
             import time
             time.sleep(1.0)
             app_url = f"http://{host}:{selected_port}"
-            ext_dir = Path(__file__).resolve().parent / "extension"
+            ext_dir = (Path(__file__).resolve().parent / "extension").resolve()
             
             opened = False
             if sys.platform == "win32" and ext_dir.exists():
@@ -613,10 +613,23 @@ def start_server(host: str = "127.0.0.1", port: int = 8000, open_browser: bool =
                     r"C:\Program Files\Microsoft\Edge\Application\msedge.exe",
                     r"C:\Program Files\BraveSoftware\Brave-Browser\Application\brave.exe",
                 ]
+                
+                # Perfil temporal aislado para forzar que Chromium cargue la extensión sin conflicto con ventanas abiertas
+                temp_profile = Path(os.environ.get("TEMP", "C:/Temp")) / "CrisDescargaSessionProfile"
+                temp_profile.mkdir(parents=True, exist_ok=True)
+
                 for b_path in browsers:
                     if os.path.exists(b_path):
                         try:
-                            subprocess.Popen([b_path, f"--load-extension={ext_dir}", app_url])
+                            cmd = [
+                                b_path,
+                                f"--user-data-dir={str(temp_profile)}",
+                                f"--load-extension={str(ext_dir)}",
+                                "--no-first-run",
+                                "--no-default-browser-check",
+                                app_url
+                            ]
+                            subprocess.Popen(cmd)
                             opened = True
                             break
                         except Exception:
