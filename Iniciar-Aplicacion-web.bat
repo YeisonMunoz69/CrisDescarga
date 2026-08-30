@@ -4,7 +4,7 @@ cd /d "%~dp0"
 cls
 
 echo ========================================================
-echo   Iniciando CrisDescarga...
+echo   Iniciando CrisDescarga (Modo Portable USB)...
 echo   Abriendo la interfaz web local en tu navegador
 echo ========================================================
 echo.

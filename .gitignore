@@ -1,0 +1,27 @@
+# Entornos virtuales de Python
+.venv/
+env/
+venv/
+
+# Caché de Python
+__pycache__/
+*.py[cod]
+*$py.class
+
+# Archivos de música descargados y temporales
+Musica/*
+!Musica/.gitkeep
+*.part
+*.ytdl
+*.temp
+*.tmp
+*.webp
+
+# Logs y volcados
+*.log
+
+# Archivos de IDE y sistema operativo
+.idea/
+.vscode/
+Thumbs.db
+Desktop.ini
