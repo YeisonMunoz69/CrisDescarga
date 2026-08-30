@@ -63,6 +63,7 @@ document.addEventListener("DOMContentLoaded", () => {
 
   // Consola en Vivo
   const liveDeckSection = document.getElementById("liveDeckSection");
+  const deckActiveCoverImg = document.getElementById("deckActiveCoverImg");
   const statusDot = document.getElementById("statusDot");
   const statusText = document.getElementById("statusText");
   const deckCurrentTitle = document.getElementById("deckCurrentTitle");
@@ -481,6 +482,27 @@ document.addEventListener("DOMContentLoaded", () => {
     }
   });
 
+  function updateDeckCover(songTitle, currentItemIndex) {
+    if (!deckActiveCoverImg) return;
+    let coverUrl = null;
+    if (state.isPlaylist && state.playlistEntries.length > 0) {
+      // Buscar por coincidencia de título
+      let found = state.playlistEntries.find((e) => e.title === songTitle || e.raw_title === songTitle);
+      if (!found && currentItemIndex && state.playlistEntries[currentItemIndex - 1]) {
+        found = state.playlistEntries[currentItemIndex - 1];
+      }
+      if (found) {
+        coverUrl = found.thumbnail || (found.id ? `https://i.ytimg.com/vi/${found.id}/hqdefault.jpg` : null);
+      }
+    }
+    if (!coverUrl && state.analyzedData) {
+      coverUrl = state.analyzedData.thumbnail || (state.analyzedData.entries && state.analyzedData.entries[0]?.thumbnail);
+    }
+    if (coverUrl) {
+      deckActiveCoverImg.src = coverUrl;
+    }
+  }
+
   async function executeDownload(payload) {
     state.isDownloading = true;
     btnSubmit.disabled = true;
@@ -495,6 +517,8 @@ document.addEventListener("DOMContentLoaded", () => {
     deckPercentText.textContent = "0%";
     deckSpeed.textContent = "0 KB/s";
     deckEta.textContent = "--:--";
+
+    updateDeckCover(null, 1);
 
     heroCds.forEach((cd) => cd.classList.add("spinning"));
 
@@ -539,6 +563,11 @@ document.addEventListener("DOMContentLoaded", () => {
     liveDeckSection.classList.add("active");
 
     const st = data.status.toLowerCase();
+
+    // Actualizar portada activa
+    if (data.song_title || data.current_item) {
+      updateDeckCover(data.song_title, data.current_item);
+    }
 
     if (st === "analizando" || st === "extracting") {
       statusText.textContent = "ANALIZANDO";
