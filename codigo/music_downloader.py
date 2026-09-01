@@ -79,7 +79,7 @@ class DownloadConfig:
 
     def resolve_output_path(self, playlist_title: Optional[str] = None) -> Path:
         """Calcula el directorio final donde se guardarán las canciones."""
-        base_dir = self.output_dir
+        base_dir = Path(self.output_dir)
         
         if playlist_title and self.playlist_folder_mode == PlaylistFolderMode.AUTO_PLAYLIST_NAME:
             safe_folder = sanitize_filename(playlist_title)
@@ -156,7 +156,20 @@ def get_ffmpeg_directory() -> Optional[str]:
     if found:
         return str(Path(found).parent)
 
-    # 2. Rutas conocidas en Windows (WinGet Packages, Links, Program Files)
+    # 2. Comprobar rutas portables relativas al proyecto USB
+    portable_paths = [
+        _current_dir / "bin",
+        _current_dir.parent / "bin",
+        _current_dir / "ffmpeg" / "bin",
+        _current_dir.parent / "ffmpeg" / "bin",
+        _current_dir / "ffmpeg",
+        _current_dir.parent / "ffmpeg",
+    ]
+    for p in portable_paths:
+        if (p / "ffmpeg.exe").exists():
+            return str(p)
+
+    # 3. Rutas conocidas en Windows (WinGet Packages, Links, Program Files)
     if sys.platform == "win32":
         possible_roots = [
             Path(os.environ.get("LOCALAPPDATA", "")) / "Microsoft" / "WinGet" / "Packages",
@@ -354,13 +367,8 @@ class MusicDownloader:
                 "add_metadata": True,
             })
 
-        # 3. Miniatura / Carátula
+        # 3. Miniatura / Carátula (EmbedThumbnail maneja internamente la conversión de webp a jpg/png)
         if self.config.embed_thumbnail and self.config.audio_format in [AudioFormat.MP3, AudioFormat.M4A, AudioFormat.FLAC]:
-            postprocessors.append({
-                "key": "FFmpegThumbnailsConvertor",
-                "format": "jpg",
-                "when": "before_dl",
-            })
             postprocessors.append({
                 "key": "EmbedThumbnail",
                 "already_have_thumbnail": False,
@@ -420,8 +428,9 @@ class MusicDownloader:
             self._emit_event(ProgressEvent(status="error", error_message=err_msg))
             return {"success": False, "error": err_msg, "downloaded": [], "failed": []}
 
-        # 2. Detectar si es playlist
-        is_playlist = "_type" in info and info["_type"] == "playlist" or "entries" in info
+        # 2. Detectar si es playlist (excluyendo búsquedas individuales de ytsearch)
+        is_search = query.startswith("ytsearch") or query.startswith("ytsearch1:")
+        is_playlist = ("_type" in info and info["_type"] == "playlist" or "entries" in info) and not is_search
         entries = info.get("entries", []) if is_playlist else [info]
         entries = [e for e in entries if e]
         self.total_playlist_items = len(entries) if entries else 1

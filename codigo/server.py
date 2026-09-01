@@ -125,7 +125,7 @@ def clean_partial_files():
     if not DEFAULT_OUTPUT_DIR.exists():
         return
     
-    patterns = ["**/*.part", "**/*.ytdl", "**/*.temp", "**/*.tmp", "**/*.webp"]
+    patterns = ["**/*.part", "**/*.ytdl", "**/*.temp", "**/*.tmp"]
     for pattern in patterns:
         for filepath in DEFAULT_OUTPUT_DIR.glob(pattern):
             try:
