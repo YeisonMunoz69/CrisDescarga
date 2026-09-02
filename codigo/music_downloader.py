@@ -71,6 +71,7 @@ class DownloadConfig:
     audio_quality: AudioQuality = AudioQuality.Q320
     embed_thumbnail: bool = True
     embed_metadata: bool = True
+    embed_lyrics: bool = True
     clean_filenames: bool = True
     playlist_folder_mode: PlaylistFolderMode = PlaylistFolderMode.AUTO_PLAYLIST_NAME
     custom_subfolder: Optional[str] = None
@@ -294,6 +295,101 @@ def resolve_clean_audio_alternative(url_or_query: str) -> Optional[Dict[str, Any
     except Exception:
         pass
     return None
+
+
+
+def search_lyrics_smart(full_title: str, artist: Optional[str] = None) -> Optional[str]:
+    """
+    Busca la letra de una canción en LRCLIB utilizando el título y artista limpios.
+    Soporta letras en español, inglés y otros idiomas con respuesta instantánea (~150ms).
+    """
+    import urllib.request
+    import urllib.parse
+    import json
+    import re
+
+    # Limpiar sufijos típicos de YouTube como (Official Video), [4K], etc.
+    clean = re.sub(r'\s*[\(\[\{](?:official|audio|video|lyrics|hd|4k|remastered|video musical|en vivo|live|letra|cover)[^\)\]\}]*[\)\]\}]', '', full_title, flags=re.IGNORECASE).strip()
+    
+    artist_candidate = artist
+    track_candidate = clean
+    parts = clean.split(' - ', 1)
+    if len(parts) == 2 and not artist:
+        artist_candidate, track_candidate = parts[0].strip(), parts[1].strip()
+
+    # 1. Búsqueda directa exacta si se identificó artista y título
+    if artist_candidate and track_candidate:
+        try:
+            q = urllib.parse.urlencode({'track_name': track_candidate, 'artist_name': artist_candidate})
+            req = urllib.request.Request(f'https://lrclib.net/api/get?{q}', headers={'User-Agent': 'CrisDescarga/2.1'})
+            with urllib.request.urlopen(req, timeout=3.5) as resp:
+                data = json.loads(resp.read().decode('utf-8'))
+                if data and isinstance(data, dict):
+                    lyr = data.get('plainLyrics') or data.get('syncedLyrics')
+                    if lyr:
+                        return lyr
+        except Exception:
+            pass
+
+    # 2. Búsqueda por consulta difusa si la búsqueda directa no arrojó resultados
+    try:
+        q = urllib.parse.urlencode({'q': clean})
+        req = urllib.request.Request(f'https://lrclib.net/api/search?{q}', headers={'User-Agent': 'CrisDescarga/2.1'})
+        with urllib.request.urlopen(req, timeout=3.5) as resp:
+            data = json.loads(resp.read().decode('utf-8'))
+            if data and isinstance(data, list) and len(data) > 0:
+                for item in data:
+                    lyr = item.get('plainLyrics') or item.get('syncedLyrics')
+                    if lyr:
+                        return lyr
+    except Exception:
+        pass
+
+    return None
+
+
+def fetch_and_embed_lyrics(file_path: Path, title: str, artist: Optional[str] = None) -> bool:
+    """
+    Incrusta la letra directamente dentro del archivo de audio (.mp3, .m4a, .flac)
+    utilizando etiquetas ID3/MP4 estándar (USLT / ©lyr / LYRICS).
+    """
+    if not file_path.exists():
+        return False
+    
+    ext = file_path.suffix.lower()
+    if ext not in [".mp3", ".m4a", ".flac", ".ogg"]:
+        return False
+
+    lyrics_text = search_lyrics_smart(title, artist)
+    if not lyrics_text:
+        return False
+
+    try:
+        if ext == ".mp3":
+            from mutagen.id3 import ID3, USLT, Encoding
+            try:
+                audio = ID3(str(file_path))
+            except Exception:
+                audio = ID3()
+            audio.delall("USLT")
+            audio.add(USLT(encoding=Encoding.UTF8, lang="eng", desc="Lyrics", text=lyrics_text))
+            audio.save(str(file_path), v2_version=3)
+            return True
+        elif ext == ".m4a":
+            from mutagen.mp4 import MP4
+            audio = MP4(str(file_path))
+            audio["\xa9lyr"] = [lyrics_text]
+            audio.save()
+            return True
+        elif ext == ".flac":
+            from mutagen.flac import FLAC
+            audio = FLAC(str(file_path))
+            audio["LYRICS"] = [lyrics_text]
+            audio.save()
+            return True
+    except Exception as e:
+        print(f"[Letras]: No se pudo incrustar letra en {file_path.name}: {e}", file=sys.stderr)
+    return False
 
 
 class MusicDownloader:
@@ -580,6 +676,16 @@ class MusicDownloader:
                     ret_code = ydl.download([entry_url])
                     if ret_code == 0:
                         downloaded_items.append(self.current_song_title)
+                        
+                        # Incrustar letra en el archivo de audio si está habilitado
+                        if active_config.embed_lyrics:
+                            artist_name = entry.get("artist") or entry.get("uploader")
+                            # Buscar el archivo generado en target_dir
+                            for cand in target_dir.glob("*.*"):
+                                if cand.is_file() and cand.suffix.lower() in [".mp3", ".m4a", ".flac"]:
+                                    if self.current_song_title.lower() in cand.name.lower() or raw_title.lower() in cand.name.lower():
+                                        fetch_and_embed_lyrics(cand, self.current_song_title, artist_name)
+                                        break
                         self._emit_event(ProgressEvent(
                             status="finished",
                             song_title=self.current_song_title,
