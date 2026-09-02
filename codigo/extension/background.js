@@ -1,6 +1,50 @@
 // Background Service Worker para CrisDescarga
 const BACKEND_URL = "http://127.0.0.1:8000";
 
+// Extraer cookies de sesión de YouTube y Google para omitir restricciones de edad automáticamente
+async function getYouTubeCookies() {
+  try {
+    const ytCookies = await chrome.cookies.getAll({ domain: "youtube.com" });
+    const googleCookies = await chrome.cookies.getAll({ domain: "google.com" });
+    const seen = new Set();
+    const result = [];
+
+    for (const c of [...ytCookies, ...googleCookies]) {
+      const key = `${c.domain}|${c.path}|${c.name}`;
+      if (!seen.has(key)) {
+        seen.add(key);
+        result.push({
+          domain: c.domain,
+          path: c.path,
+          secure: c.secure,
+          expirationDate: c.expirationDate || 2147483647,
+          name: c.name,
+          value: c.value
+        });
+      }
+    }
+    return result;
+  } catch (e) {
+    return [];
+  }
+}
+
+// Sincronizar cookies con el backend de forma silenciosa
+async function syncCookiesWithBackend() {
+  try {
+    const cookies = await getYouTubeCookies();
+    if (cookies.length > 0) {
+      await fetch(`${BACKEND_URL}/api/sync-cookies`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ cookies })
+      });
+    }
+  } catch (e) {
+    // Backend offline o error silencioso
+  }
+}
+
 // Verificar periódicamente si el servidor local está activo
 async function checkBackendHealth() {
   try {
@@ -8,6 +52,7 @@ async function checkBackendHealth() {
     if (res.ok) {
       chrome.action.setBadgeText({ text: "ON" });
       chrome.action.setBadgeBackgroundColor({ color: "#22c55e" });
+      syncCookiesWithBackend();
       return true;
     }
   } catch (e) {
@@ -63,7 +108,10 @@ async function handleDownload(payload) {
       }
     }
 
-    // 2. Ejecutar descarga con destino en la raíz de Musica/
+    // 2. Extraer cookies automáticamente para saltar restricciones de edad
+    const cookies = await getYouTubeCookies();
+
+    // 3. Ejecutar descarga con destino en la raíz de Musica/
     const downloadPayload = {
       query: payload.url,
       format: payload.format || "mp3",
@@ -73,7 +121,8 @@ async function handleDownload(payload) {
       clean_titles: true,
       embed_thumbnail: true,
       embed_metadata: true,
-      selected_indices: null
+      selected_indices: null,
+      cookies: cookies.length > 0 ? cookies : null
     };
 
     const res = await fetch(`${BACKEND_URL}/api/download`, {

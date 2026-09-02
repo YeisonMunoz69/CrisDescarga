@@ -25,3 +25,6 @@ Musica/*
 .vscode/
 Thumbs.db
 Desktop.ini
+
+# Cookies de sesion de usuario
+*cookies.txt

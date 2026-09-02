@@ -274,7 +274,23 @@ class MusicDownloader:
             "skip_download": True,
             "quiet": True,
             "no_warnings": True,
+            "extractor_args": {
+                "youtube": {
+                    "player_client": ["android", "web", "mweb", "ios"],
+                }
+            },
         }
+
+        # Comprobar si existe cookies.txt para saltar restricciones de edad
+        cookie_candidates = [
+            _current_dir / "cookies.txt",
+            _current_dir.parent / "cookies.txt",
+            Path.cwd() / "cookies.txt",
+        ]
+        for c_file in cookie_candidates:
+            if c_file.is_file() and c_file.stat().st_size > 50:
+                ydl_opts["cookiefile"] = str(c_file.resolve())
+                break
 
         ffmpeg_dir = get_ffmpeg_directory()
         if ffmpeg_dir:
@@ -388,7 +404,23 @@ class MusicDownloader:
             "fragment_retries": self.config.max_retries,
             "quiet": True,
             "no_warnings": True,
+            "extractor_args": {
+                "youtube": {
+                    "player_client": ["android", "web", "mweb", "ios"],
+                }
+            },
         }
+
+        # Comprobar si existe cookies.txt para saltar restricciones de edad
+        cookie_candidates = [
+            _current_dir / "cookies.txt",
+            _current_dir.parent / "cookies.txt",
+            Path.cwd() / "cookies.txt",
+        ]
+        for c_file in cookie_candidates:
+            if c_file.is_file() and c_file.stat().st_size > 50:
+                ydl_opts["cookiefile"] = str(c_file.resolve())
+                break
 
         # Especificar ubicación exacta de FFmpeg para que yt-dlp nunca falle
         ffmpeg_dir = get_ffmpeg_directory()
