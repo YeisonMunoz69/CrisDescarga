@@ -1,0 +1,22 @@
+================================================================
+           CRISDESCARGA - GUIA RAPIDA PARA NUEVO EQUIPO
+================================================================
+
+1. REQUISITO EN EL NUEVO COMPUTADOR:
+   Tener instalado Python 3 (https://www.python.org/downloads/)
+   * Importante: Marcar la casilla "Add python.exe to PATH"
+
+2. PRIMER INICIO EN EL NUEVO EQUIPO:
+   - Haz doble clic en "Configurar-Equipo-Nuevo.bat"
+     (Esto preparara el entorno virtual .venv automaticamente)
+   - O simplemente abre "Cris-Descarga.exe" (se auto-configurara solo).
+
+3. EXTENSION PARA YOUTUBE / YOUTUBE MUSIC:
+   - Abre tu navegador (Chrome, Brave o Edge)
+   - Entra en: chrome://extensions/
+   - Activa "Modo de desarrollador" (arriba a la derecha)
+   - Clic en "Cargar descomprimida" y selecciona la carpeta "codigo\extension"
+
+4. TUS CANCIONES:
+   Toda la musica descargada se guarda en la carpeta "Musica/".
+================================================================
