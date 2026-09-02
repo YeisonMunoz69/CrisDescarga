@@ -233,6 +233,69 @@ def check_and_ensure_dependencies() -> bool:
 # Motor de Descargas (MusicDownloader)
 # ============================================================================
 
+
+def resolve_clean_audio_alternative(url_or_query: str) -> Optional[Dict[str, Any]]:
+    """
+    Si un video o cancion de YouTube tiene restriccion de edad (Sign in to confirm your age),
+    obtiene el titulo mediante la API publica oEmbed de YouTube y busca automaticamente
+    la pista de audio oficial / Topic release que no tiene restricciones.
+    """
+    import urllib.request
+    import json
+    import yt_dlp
+
+    title = None
+    if "youtube.com" in url_or_query or "youtu.be" in url_or_query:
+        try:
+            oembed_url = f"https://www.youtube.com/oembed?url={url_or_query}&format=json"
+            req = urllib.request.Request(oembed_url, headers={"User-Agent": "Mozilla/5.0"})
+            with urllib.request.urlopen(req, timeout=6) as resp:
+                data = json.loads(resp.read().decode("utf-8"))
+                title = data.get("title")
+        except Exception:
+            pass
+
+    if not title:
+        title = url_or_query.replace("https://music.youtube.com/watch?v=", "").replace("https://www.youtube.com/watch?v=", "")
+
+    search_query = f"ytsearch5:{title} audio"
+    ydl_opts = {
+        "extract_flat": True,
+        "quiet": True,
+        "no_warnings": True,
+    }
+    ffmpeg_dir = get_ffmpeg_directory()
+    if ffmpeg_dir:
+        ydl_opts["ffmpeg_location"] = ffmpeg_dir
+
+    try:
+        with yt_dlp.YoutubeDL(ydl_opts) as ydl:
+            search_res = ydl.extract_info(search_query, download=False)
+            entries = search_res.get("entries", []) if search_res else []
+            for entry in entries:
+                vid = entry.get("id")
+                if not vid:
+                    continue
+                try:
+                    test_opts = {
+                        "format": "bestaudio/best",
+                        "skip_download": True,
+                        "quiet": True,
+                        "no_warnings": True,
+                    }
+                    if ffmpeg_dir:
+                        test_opts["ffmpeg_location"] = ffmpeg_dir
+                    with yt_dlp.YoutubeDL(test_opts) as test_ydl:
+                        track_info = test_ydl.extract_info(f"https://www.youtube.com/watch?v={vid}", download=False)
+                        if track_info and (track_info.get("formats") or track_info.get("url")):
+                            return track_info
+                except Exception:
+                    continue
+    except Exception:
+        pass
+    return None
+
+
 class MusicDownloader:
     """
     Motor principal de descargas musicales basado en la API nativa de yt-dlp.
@@ -297,7 +360,15 @@ class MusicDownloader:
             ydl_opts["ffmpeg_location"] = ffmpeg_dir
 
         with yt_dlp.YoutubeDL(ydl_opts) as ydl:
-            info = ydl.extract_info(query, download=False)
+            try:
+                info = ydl.extract_info(query, download=False)
+            except Exception as e:
+                err_str = str(e)
+                if "Sign in to confirm your age" in err_str or "inappropriate for some users" in err_str:
+                    alt_info = resolve_clean_audio_alternative(query)
+                    if alt_info:
+                        return alt_info
+                raise e
             if not info:
                 return {}
 
@@ -451,9 +522,17 @@ class MusicDownloader:
         try:
             info = self.extract_info(query)
         except Exception as e:
-            err_msg = f"Error al obtener información de la URL/Búsqueda: {e}"
-            self._emit_event(ProgressEvent(status="error", error_message=err_msg))
-            return {"success": False, "error": err_msg, "downloaded": [], "failed": []}
+            err_str = str(e)
+            alt_info = None
+            if "Sign in to confirm your age" in err_str or "inappropriate for some users" in err_str:
+                alt_info = resolve_clean_audio_alternative(query)
+            
+            if alt_info:
+                info = alt_info
+            else:
+                err_msg = f"Error al obtener información de la URL/Búsqueda: {e}"
+                self._emit_event(ProgressEvent(status="error", error_message=err_msg))
+                return {"success": False, "error": err_msg, "downloaded": [], "failed": []}
 
         if not info:
             err_msg = "No se encontró ningún video o contenido disponible."
