@@ -18,6 +18,8 @@ import sys
 import re
 import shutil
 import argparse
+import time
+import threading
 from enum import Enum
 from pathlib import Path
 from dataclasses import dataclass
@@ -94,8 +96,8 @@ class DownloadConfig:
 
 @dataclass
 class ProgressEvent:
-    """Evento de progreso emitido durante la descarga."""
-    status: str  # 'extracting', 'starting', 'downloading', 'converting', 'finished', 'error'
+    """Evento de progreso emitido durante la descarga y conversión."""
+    status: str  # 'extracting', 'session_start', 'starting', 'downloading', 'stream_finished', 'converting', 'conversion_completed', 'tagging', 'tagging_completed', 'lyrics', 'finished_item', 'finished', 'error'
     song_title: str = ""
     percent: float = 0.0
     percent_str: str = "0.0%"
@@ -108,6 +110,256 @@ class ProgressEvent:
     playlist_title: Optional[str] = None
     error_message: Optional[str] = None
     file_path: Optional[str] = None
+    overall_percent: float = 0.0
+    audio_format: str = ""
+    audio_quality: str = ""
+    detail: str = ""
+    file_size_mb: float = 0.0
+
+
+try:
+    from yt_dlp.postprocessor.common import PostProcessor
+except ImportError:
+    class PostProcessor:
+        pass
+
+
+class StepCallbackPP(PostProcessor):
+    """Postprocesador personalizado para emitir eventos de inicio y fin de compresión/etiquetado."""
+    def __init__(self, name: str, callback: Callable[[str, Dict[str, Any]], None]):
+        super().__init__()
+        self.name = name
+        self.callback = callback
+
+    def run(self, info: Dict[str, Any]):
+        try:
+            self.callback(self.name, info)
+        except Exception:
+            pass
+        return [], info
+
+
+def enable_windows_ansi() -> None:
+    """Habilita el procesamiento de secuencias de escape ANSI en consolas Windows."""
+    if sys.platform == "win32":
+        try:
+            sys.stdout.reconfigure(encoding="utf-8", errors="replace")
+            sys.stderr.reconfigure(encoding="utf-8", errors="replace")
+        except AttributeError:
+            pass
+        try:
+            import ctypes
+            k = ctypes.windll.kernel32
+            h = k.GetStdHandle(-11)
+            m = ctypes.c_ulong()
+            if k.GetConsoleMode(h, ctypes.byref(m)):
+                k.SetConsoleMode(h, m.value | 0x0004)
+        except Exception:
+            pass
+
+
+def print_youtube_banner(
+    title: str = "CRISDESCARGA STUDIO",
+    subtitle: str = "● EN EJECUCIÓN",
+    host: Optional[str] = None,
+    port: Optional[int] = None,
+    music_dir: Optional[Any] = None,
+    extra_info: Optional[List[str]] = None,
+) -> None:
+    """
+    Imprime el logotipo oficial de YouTube en arte ASCII con una interfaz
+    estilo terminal Linux de alto impacto con acentos rojos y estado activo.
+    """
+    enable_windows_ansi()
+
+    RED = "\033[91m"
+    BOLD = "\033[1m"
+    WHITE = "\033[97m"
+    GRAY = "\033[90m"
+    GREEN = "\033[92m"
+    CYAN = "\033[96m"
+    RESET = "\033[0m"
+
+    # Logotipo YouTube ASCII en Rojo Vibrante con Botón Play en Blanco
+    logo = [
+        f"{RED}{BOLD} ▄███████████▄{RESET}",
+        f"{RED}{BOLD} █████{WHITE}░▀{RED}{BOLD}██████{RESET}",
+        f"{RED}{BOLD} █████{WHITE}░░░▀{RED}{BOLD}████{RESET}",
+        f"{RED}{BOLD} █████{WHITE}░░░▄{RED}{BOLD}████{RESET}",
+        f"{RED}{BOLD} █████{WHITE}░▄{RED}{BOLD}██████{RESET}",
+        f"{RED}{BOLD} █████████████{RESET}",
+        f"{RED} ─▀▀▀▀▀▀▀▀▀▀▀─{RESET}",
+    ]
+
+    info = [
+        f"{WHITE}{BOLD}{title}{RESET} {GRAY}v2.1.0{RESET}   {GREEN}{BOLD}{subtitle}{RESET}",
+        f"{RED}────────────────────────────────────────────────────────{RESET}",
+    ]
+
+    if host and port:
+        info.append(f"{WHITE}{BOLD}Servidor Local:{RESET}   {CYAN}http://{host}:{port}{RESET}")
+    if music_dir:
+        info.append(f"{WHITE}{BOLD}Carpeta Música:{RESET}   {WHITE}{str(music_dir)}{RESET}")
+
+    if extra_info:
+        info.extend(extra_info)
+    else:
+        info.append(f"{WHITE}{BOLD}Motor de Audio:{RESET}   {WHITE}yt-dlp + FFmpeg Studio (320 kbps / FLAC){RESET}")
+        info.append(f"{WHITE}{BOLD}Extensión Web:{RESET}    {GREEN}Integración 1-Clic Lista (Brave / Predeterminado){RESET}")
+        info.append(f"{WHITE}{BOLD}Estado Sistema:{RESET}   {RED}{BOLD}[ SERVICIO ACTIVO • ESCUCHANDO PETICIONES ]{RESET}")
+
+    while len(info) < len(logo):
+        info.append("")
+
+    border = f"{RED}━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━{RESET}"
+    print(f"\n{border}")
+    for l, r in zip(logo, info):
+        print(f" {l}   {r}")
+    print(f"{border}\n", flush=True)
+
+
+class ConsoleProgressReporter:
+    """
+    Gestor y formateador de consola profesional para mostrar en tiempo real
+    el progreso general de la descarga, la compresión de audio y la completitud.
+    """
+    def __init__(self):
+        self.in_progress_line = False
+        self.last_line_len = 0
+        self.last_update_time = 0.0
+        self._lock = threading.Lock()
+        enable_windows_ansi()
+
+    def _format_quality_desc(self, fmt: str, q: str) -> str:
+        fmt_u = (fmt or "").upper()
+        if q == "best":
+            return "Calidad original sin re-comprimir"
+        if fmt_u in ["FLAC", "WAV"]:
+            return "Audio puro sin pérdida (Lossless)"
+        return f"{q} kbps" if q else "320 kbps"
+
+    def handle_event(self, event: ProgressEvent):
+        with self._lock:
+            st = event.status
+            fmt_u = (event.audio_format or "MP3").upper()
+            fmt_desc = self._format_quality_desc(fmt_u, event.audio_quality)
+
+            RED = "\033[91m"
+            BOLD = "\033[1m"
+            WHITE = "\033[97m"
+            GRAY = "\033[90m"
+            GREEN = "\033[92m"
+            CYAN = "\033[96m"
+            RESET = "\033[0m"
+            border = f"{RED}━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━{RESET}"
+
+            if st == "extracting":
+                self._end_progress_line()
+                print(f"🔍 Consultando información en YouTube: {WHITE}{event.song_title}{RESET}...", flush=True)
+
+            elif st == "session_start":
+                self._end_progress_line()
+                print(f"\n{border}")
+                print(f" {RED}{BOLD}●{RESET} {WHITE}{BOLD}CRISDESCARGA{RESET} {GRAY}—{RESET} {RED}{BOLD}INICIANDO DESCARGA Y CONVERSIÓN{RESET}")
+                print(f"{border}")
+                if event.playlist_title:
+                    print(f" {WHITE}{BOLD}Lista de Reproducción:{RESET} {CYAN}{event.playlist_title}{RESET}")
+                    print(f" {WHITE}{BOLD}Pistas a procesar:{RESET}     {WHITE}{event.total_items} canciones{RESET}")
+                else:
+                    print(f" {WHITE}{BOLD}Pista / Búsqueda:{RESET}      {WHITE}{event.song_title}{RESET}")
+                print(f" {WHITE}{BOLD}Formato seleccionado:{RESET}  {RED}{BOLD}{fmt_u}{RESET} {GRAY}({fmt_desc}){RESET}")
+                if event.detail:
+                    print(f" {WHITE}{BOLD}Carpeta de guardado:{RESET}   {GRAY}{event.detail}{RESET}")
+                print(f"{border}\n", flush=True)
+
+            elif st == "starting":
+                self._end_progress_line()
+                prefix = f"[{event.current_item}/{event.total_items}] " if event.total_items > 1 else ""
+                print(f"🎵 {prefix}Iniciando: {WHITE}{event.song_title}{RESET}", flush=True)
+
+            elif st == "downloading":
+                now = time.time()
+                # Throttling de ~120ms para una consola fluida y sin saltos
+                if (now - self.last_update_time < 0.12) and (event.percent < 100.0):
+                    return
+                self.last_update_time = now
+
+                bar_length = 22
+                filled = int(bar_length * (min(event.percent, 100.0) / 100.0))
+                bar = "█" * filled + "░" * (bar_length - filled)
+
+                if event.total_items > 1:
+                    line = f"   ⬇️ [{event.current_item}/{event.total_items}] [{bar}] {event.percent:5.1f}% | Vel: {event.speed_str:<8} | ETA: {event.eta_str:<5} | Global: {event.overall_percent:5.1f}%"
+                else:
+                    line = f"   ⬇️ [{bar}] {event.percent:5.1f}% | Vel: {event.speed_str:<8} | ETA: {event.eta_str:<5}"
+
+                padding = max(0, self.last_line_len - len(line))
+                sys.stdout.write("\r" + line + (" " * padding))
+                sys.stdout.flush()
+                self.last_line_len = max(self.last_line_len, len(line))
+                self.in_progress_line = True
+
+            elif st == "stream_finished":
+                self._end_progress_line()
+                print(f"   📦 {GRAY}Descarga de flujo finalizada al 100%. Iniciando compresión y post-procesamiento...{RESET}", flush=True)
+
+            elif st == "converting":
+                self._end_progress_line()
+                prefix = f"[{event.current_item}/{event.total_items}] " if event.total_items > 1 else ""
+                msg = event.detail or f"Comprimiendo y convirtiendo audio a {fmt_u} ({fmt_desc})..."
+                print(f"   ⚙️  {prefix}{RED}{msg}{RESET}", flush=True)
+
+            elif st == "conversion_completed":
+                self._end_progress_line()
+                prefix = f"[{event.current_item}/{event.total_items}] " if event.total_items > 1 else ""
+                msg = event.detail or f"Conversión a {fmt_u} completada con éxito."
+                print(f"   ✨ {prefix}{GREEN}{msg}{RESET}", flush=True)
+
+            elif st == "tagging":
+                self._end_progress_line()
+                prefix = f"[{event.current_item}/{event.total_items}] " if event.total_items > 1 else ""
+                print(f"   🖼️  {prefix}{event.detail or 'Incrustando carátula HD y metadatos...'}", flush=True)
+
+            elif st == "tagging_completed":
+                self._end_progress_line()
+                prefix = f"[{event.current_item}/{event.total_items}] " if event.total_items > 1 else ""
+                print(f"   🏷️  {prefix}Metadatos y carátula incrustados correctamente.", flush=True)
+
+            elif st == "lyrics":
+                self._end_progress_line()
+                prefix = f"[{event.current_item}/{event.total_items}] " if event.total_items > 1 else ""
+                print(f"   📝 {prefix}{event.detail or 'Incrustando letra sincronizada...'}", flush=True)
+
+            elif st == "finished_item":
+                self._end_progress_line()
+                prefix = f"[{event.current_item}/{event.total_items}] " if event.total_items > 1 else ""
+                size_str = f" ({event.file_size_mb:.1f} MB)" if event.file_size_mb > 0 else ""
+                print(f"   ✅ {prefix}{GREEN}{BOLD}¡Completado!:{RESET} {event.song_title}{WHITE}{size_str}{RESET}\n", flush=True)
+
+            elif st == "finished":
+                self._end_progress_line()
+                print(f"\n{border}")
+                print(f" {GREEN}{BOLD}🎉 ¡DESCARGA Y CONVERSIÓN COMPLETADA!{RESET}")
+                print(f"{border}")
+                if event.detail:
+                    print(f" {WHITE}{BOLD}Guardado en:{RESET}   {GRAY}{event.detail}{RESET}")
+                print(f" {WHITE}{BOLD}Formato final:{RESET} {RED}{BOLD}{fmt_u}{RESET} {GRAY}({fmt_desc}){RESET}")
+                print(f"{border}\n", flush=True)
+
+            elif st == "error":
+                self._end_progress_line()
+                prefix = f"[{event.current_item}/{event.total_items}] " if event.total_items > 1 else ""
+                print(f"   ❌ {prefix}{RED}Error: {event.error_message}{RESET}\n", flush=True)
+
+    def _end_progress_line(self):
+        if self.in_progress_line:
+            sys.stdout.write("\n")
+            sys.stdout.flush()
+            self.in_progress_line = False
+            self.last_line_len = 0
+
+
+console_reporter = ConsoleProgressReporter()
 
 
 # ============================================================================
@@ -425,7 +677,7 @@ class MusicDownloader:
         import yt_dlp
 
         query = url_or_search.strip()
-        if not (query.startswith("http://") or query.startswith("https://")):
+        if not (query.startswith("http://") or query.startswith("https://") or query.startswith("ytsearch")):
             query = f"ytsearch1:{query}"
 
         ydl_opts = {
@@ -478,9 +730,109 @@ class MusicDownloader:
 
             return info
 
+    def _calc_overall_percent(self, current_item_percent: float) -> float:
+        """Calcula el porcentaje global ponderado en base al elemento actual y el total."""
+        if self.total_playlist_items <= 1:
+            return round(min(max(current_item_percent, 0.0), 100.0), 1)
+        base = (self.current_item_index - 1) / self.total_playlist_items * 100.0
+        increment = (min(max(current_item_percent, 0.0), 100.0) / self.total_playlist_items)
+        return min(100.0, round(base + increment, 1))
+
+    def _on_postprocess_step(self, step_name: str, info: Dict[str, Any]):
+        """Callback invocado por los PostProcessors personalizados de seguimiento."""
+        fmt_u = self.config.audio_format.value.upper()
+        q_val = self.config.audio_quality.value
+        quality_str = f"{q_val} kbps" if q_val != "best" else "Original"
+        if fmt_u in ["FLAC", "WAV"]:
+            quality_str = "Lossless"
+
+        if step_name == "START_CONVERSION":
+            self._emit_event(ProgressEvent(
+                status="converting",
+                song_title=self.current_song_title,
+                percent=100.0,
+                percent_str="100%",
+                current_item=self.current_item_index,
+                total_items=self.total_playlist_items,
+                playlist_title=self.current_playlist_title,
+                overall_percent=self._calc_overall_percent(100.0),
+                audio_format=fmt_u,
+                audio_quality=q_val,
+                detail=f"Comprimiendo y convirtiendo audio a {fmt_u} ({quality_str})...",
+            ))
+        elif step_name == "END_CONVERSION":
+            self._emit_event(ProgressEvent(
+                status="conversion_completed",
+                song_title=self.current_song_title,
+                percent=100.0,
+                percent_str="100%",
+                current_item=self.current_item_index,
+                total_items=self.total_playlist_items,
+                playlist_title=self.current_playlist_title,
+                overall_percent=self._calc_overall_percent(100.0),
+                audio_format=fmt_u,
+                audio_quality=q_val,
+                detail=f"Conversión a {fmt_u} completada exitosamente.",
+            ))
+        elif step_name == "START_TAGGING":
+            self._emit_event(ProgressEvent(
+                status="tagging",
+                song_title=self.current_song_title,
+                percent=100.0,
+                percent_str="100%",
+                current_item=self.current_item_index,
+                total_items=self.total_playlist_items,
+                playlist_title=self.current_playlist_title,
+                overall_percent=self._calc_overall_percent(100.0),
+                audio_format=fmt_u,
+                audio_quality=q_val,
+                detail="Incrustando carátula HD y etiquetas de metadatos...",
+            ))
+        elif step_name == "END_TAGGING":
+            self._emit_event(ProgressEvent(
+                status="tagging_completed",
+                song_title=self.current_song_title,
+                percent=100.0,
+                percent_str="100%",
+                current_item=self.current_item_index,
+                total_items=self.total_playlist_items,
+                playlist_title=self.current_playlist_title,
+                overall_percent=self._calc_overall_percent(100.0),
+                audio_format=fmt_u,
+                audio_quality=q_val,
+                detail="Metadatos y carátula incrustados correctamente.",
+            ))
+
+    def _setup_postprocessor_hooks(self, ydl: Any):
+        """Inserta postprocesadores de seguimiento para capturar compresión, metadatos y conversión."""
+        current_pps = ydl._pps.get("post_process", [])
+        new_pps = []
+        metadata_or_thumb_seen = False
+
+        for pp in current_pps:
+            pp_cls_name = pp.__class__.__name__
+            if "ExtractAudio" in pp_cls_name:
+                new_pps.append(StepCallbackPP("START_CONVERSION", self._on_postprocess_step))
+                new_pps.append(pp)
+                new_pps.append(StepCallbackPP("END_CONVERSION", self._on_postprocess_step))
+            elif "Metadata" in pp_cls_name or "Thumbnail" in pp_cls_name:
+                if not metadata_or_thumb_seen:
+                    new_pps.append(StepCallbackPP("START_TAGGING", self._on_postprocess_step))
+                    metadata_or_thumb_seen = True
+                new_pps.append(pp)
+            else:
+                new_pps.append(pp)
+
+        if metadata_or_thumb_seen:
+            new_pps.append(StepCallbackPP("END_TAGGING", self._on_postprocess_step))
+
+        ydl._pps["post_process"] = new_pps
+
     def _on_yt_progress(self, d: Dict[str, Any]):
         """Hook interno de progreso de yt-dlp."""
         status = d.get("status")
+        fmt_u = self.config.audio_format.value.upper()
+        q_val = self.config.audio_quality.value
 
         if status == "downloading":
             total_bytes = d.get("total_bytes") or d.get("total_bytes_estimate") or 0
@@ -494,6 +846,8 @@ class MusicDownloader:
             speed_str = re.sub(r'\x1b\[[0-9;]*m', '', d.get("_speed_str", "N/A")).strip()
             eta_str = re.sub(r'\x1b\[[0-9;]*m', '', d.get("_eta_str", "N/A")).strip()
 
+            overall_pct = self._calc_overall_percent(percent)
+
             event = ProgressEvent(
                 status="downloading",
                 song_title=self.current_song_title,
@@ -506,21 +860,28 @@ class MusicDownloader:
                 current_item=self.current_item_index,
                 total_items=self.total_playlist_items,
                 playlist_title=self.current_playlist_title,
+                overall_percent=overall_pct,
+                audio_format=fmt_u,
+                audio_quality=q_val,
+                detail=f"Descargando flujo de audio: {clean_percent_str}",
             )
             self._emit_event(event)
 
         elif status == "finished":
-            event = ProgressEvent(
-                status="converting",
+            self._emit_event(ProgressEvent(
+                status="stream_finished",
                 song_title=self.current_song_title,
                 percent=100.0,
                 percent_str="100%",
                 current_item=self.current_item_index,
                 total_items=self.total_playlist_items,
                 playlist_title=self.current_playlist_title,
+                overall_percent=self._calc_overall_percent(100.0),
+                audio_format=fmt_u,
+                audio_quality=q_val,
                 file_path=d.get("filename"),
-            )
-            self._emit_event(event)
+                detail="Descarga de flujo completada (100%). Iniciando conversión...",
+            ))
 
     def _build_ydl_options(self, target_dir: Path) -> Dict[str, Any]:
         """Construye las opciones de configuración para YoutubeDL."""
@@ -571,6 +932,7 @@ class MusicDownloader:
             "fragment_retries": self.config.max_retries,
             "quiet": True,
             "no_warnings": True,
+            "noprogress": True,
             "extractor_args": {
                 "youtube": {
                     "player_client": ["android", "web", "mweb", "ios"],
@@ -600,20 +962,30 @@ class MusicDownloader:
         self,
         url_or_search: str,
         config_override: Optional[DownloadConfig] = None,
+        selected_indices: Optional[List[int]] = None,
+        cancel_check: Optional[Callable[[], bool]] = None,
     ) -> Dict[str, Any]:
         """
-        Ejecuta la descarga de un video, búsqueda o playlist completa.
+        Ejecuta la descarga de un video, búsqueda o playlist completa con reporte en tiempo real.
         """
         import yt_dlp
 
         active_config = config_override or self.config
         query = url_or_search.strip()
-
-        if not (query.startswith("http://") or query.startswith("https://")):
+        if not (query.startswith("http://") or query.startswith("https://") or query.startswith("ytsearch")):
             query = f"ytsearch1:{query}"
 
+        fmt_u = active_config.audio_format.value.upper()
+        q_val = active_config.audio_quality.value
+
         # 1. Extraer metadatos preliminares
-        self._emit_event(ProgressEvent(status="extracting", song_title="Consultando información..."))
+        self._emit_event(ProgressEvent(
+            status="extracting",
+            song_title=query,
+            audio_format=fmt_u,
+            audio_quality=q_val,
+            detail="Consultando información de audio y metadatos...",
+        ))
         
         try:
             info = self.extract_info(query)
@@ -627,12 +999,12 @@ class MusicDownloader:
                 info = alt_info
             else:
                 err_msg = f"Error al obtener información de la URL/Búsqueda: {e}"
-                self._emit_event(ProgressEvent(status="error", error_message=err_msg))
+                self._emit_event(ProgressEvent(status="error", error_message=err_msg, audio_format=fmt_u, audio_quality=q_val))
                 return {"success": False, "error": err_msg, "downloaded": [], "failed": []}
 
         if not info:
             err_msg = "No se encontró ningún video o contenido disponible."
-            self._emit_event(ProgressEvent(status="error", error_message=err_msg))
+            self._emit_event(ProgressEvent(status="error", error_message=err_msg, audio_format=fmt_u, audio_quality=q_val))
             return {"success": False, "error": err_msg, "downloaded": [], "failed": []}
 
         # 2. Detectar si es playlist (excluyendo búsquedas individuales de ytsearch)
@@ -640,6 +1012,12 @@ class MusicDownloader:
         is_playlist = ("_type" in info and info["_type"] == "playlist" or "entries" in info) and not is_search
         entries = info.get("entries", []) if is_playlist else [info]
         entries = [e for e in entries if e]
+
+        # Filtrar por selected_indices si fue solicitado
+        if is_playlist and selected_indices and len(selected_indices) > 0:
+            selected_set = set(selected_indices)
+            entries = [e for idx, e in enumerate(entries, start=1) if idx in selected_set]
+
         self.total_playlist_items = len(entries) if entries else 1
         
         if is_playlist:
@@ -650,14 +1028,39 @@ class MusicDownloader:
         # 3. Determinar directorio de destino
         target_dir = active_config.resolve_output_path(self.current_playlist_title)
 
+        # Emitir evento de inicio de sesión
+        first_title = info.get("title") or (entries[0].get("title") if entries else "Audio")
+        self._emit_event(ProgressEvent(
+            status="session_start",
+            song_title=clean_song_title(first_title) if active_config.clean_filenames else first_title,
+            playlist_title=self.current_playlist_title,
+            total_items=self.total_playlist_items,
+            audio_format=fmt_u,
+            audio_quality=q_val,
+            detail=str(target_dir),
+        ))
+
         ydl_opts = self._build_ydl_options(target_dir)
 
         downloaded_items: List[str] = []
         failed_items: List[str] = []
 
-        # 4. Iniciar la descarga con yt_dlp
+        # 4. Iniciar la descarga y conversión con yt_dlp
         with yt_dlp.YoutubeDL(ydl_opts) as ydl:
+            self._setup_postprocessor_hooks(ydl)
+
             for idx, entry in enumerate(entries, start=1):
+                if cancel_check and cancel_check():
+                    self._emit_event(ProgressEvent(
+                        status="error",
+                        error_message="Descarga cancelada por el usuario.",
+                        current_item=idx,
+                        total_items=self.total_playlist_items,
+                        audio_format=fmt_u,
+                        audio_quality=q_val,
+                    ))
+                    break
+
                 self.current_item_index = idx
                 raw_title = entry.get("title", f"Pista {idx}")
                 self.current_song_title = clean_song_title(raw_title) if active_config.clean_filenames else raw_title
@@ -668,6 +1071,9 @@ class MusicDownloader:
                     current_item=self.current_item_index,
                     total_items=self.total_playlist_items,
                     playlist_title=self.current_playlist_title,
+                    overall_percent=self._calc_overall_percent(0.0),
+                    audio_format=fmt_u,
+                    audio_quality=q_val,
                 ))
 
                 entry_url = entry.get("webpage_url") or entry.get("url") or (f"https://www.youtube.com/watch?v={entry.get('id')}" if entry.get('id') else query)
@@ -677,23 +1083,49 @@ class MusicDownloader:
                     if ret_code == 0:
                         downloaded_items.append(self.current_song_title)
                         
+                        # Buscar el archivo generado en target_dir
+                        matched_file = None
+                        file_size_mb = 0.0
+                        for cand in target_dir.glob("*.*"):
+                            if cand.is_file() and cand.suffix.lower() in [".mp3", ".m4a", ".flac", ".wav", ".opus"]:
+                                if (self.current_song_title.lower() in cand.name.lower()) or (raw_title.lower() in cand.name.lower()):
+                                    matched_file = cand
+                                    try:
+                                        file_size_mb = round(cand.stat().st_size / (1024 * 1024), 2)
+                                    except Exception:
+                                        pass
+                                    break
+
                         # Incrustar letra en el archivo de audio si está habilitado
-                        if active_config.embed_lyrics:
+                        if active_config.embed_lyrics and matched_file:
                             artist_name = entry.get("artist") or entry.get("uploader")
-                            # Buscar el archivo generado en target_dir
-                            for cand in target_dir.glob("*.*"):
-                                if cand.is_file() and cand.suffix.lower() in [".mp3", ".m4a", ".flac"]:
-                                    if self.current_song_title.lower() in cand.name.lower() or raw_title.lower() in cand.name.lower():
-                                        fetch_and_embed_lyrics(cand, self.current_song_title, artist_name)
-                                        break
+                            lyrics_ok = fetch_and_embed_lyrics(matched_file, self.current_song_title, artist_name)
+                            self._emit_event(ProgressEvent(
+                                status="lyrics",
+                                song_title=self.current_song_title,
+                                current_item=self.current_item_index,
+                                total_items=self.total_playlist_items,
+                                playlist_title=self.current_playlist_title,
+                                overall_percent=self._calc_overall_percent(100.0),
+                                audio_format=fmt_u,
+                                audio_quality=q_val,
+                                detail="Letra sincronizada incrustada correctamente." if lyrics_ok else "Sin letra disponible (omitido).",
+                            ))
+
                         self._emit_event(ProgressEvent(
-                            status="finished",
+                            status="finished_item",
                             song_title=self.current_song_title,
                             percent=100.0,
                             percent_str="100%",
                             current_item=self.current_item_index,
                             total_items=self.total_playlist_items,
                             playlist_title=self.current_playlist_title,
+                            overall_percent=self._calc_overall_percent(100.0),
+                            audio_format=fmt_u,
+                            audio_quality=q_val,
+                            file_path=str(matched_file) if matched_file else None,
+                            file_size_mb=file_size_mb,
+                            detail=f"Completado exitosamente en formato {fmt_u}.",
                         ))
                     else:
                         failed_items.append(self.current_song_title)
@@ -705,9 +1137,26 @@ class MusicDownloader:
                         error_message=str(ex),
                         current_item=self.current_item_index,
                         total_items=self.total_playlist_items,
+                        audio_format=fmt_u,
+                        audio_quality=q_val,
                     ))
 
         success = len(downloaded_items) > 0 or (len(failed_items) == 0 and len(entries) == 0)
+
+        # Emitir evento final de sesión completada
+        self._emit_event(ProgressEvent(
+            status="finished",
+            song_title=f"{len(downloaded_items)}/{self.total_playlist_items} canciones descargadas",
+            percent=100.0,
+            percent_str="100%",
+            current_item=len(downloaded_items),
+            total_items=self.total_playlist_items,
+            overall_percent=100.0,
+            audio_format=fmt_u,
+            audio_quality=q_val,
+            detail=str(target_dir),
+        ))
+
         return {
             "success": success,
             "target_dir": str(target_dir),
@@ -723,33 +1172,22 @@ class MusicDownloader:
 # ============================================================================
 
 def console_progress_printer(event: ProgressEvent):
-    """Callback para mostrar barras y estados limpios en consola."""
-    if event.status == "extracting":
-        print(f"\r🔍 {event.song_title}...", end="", flush=True)
-    elif event.status == "starting":
-        prefix = f"[{event.current_item}/{event.total_items}] " if event.total_items > 1 else ""
-        print(f"\n🎵 {prefix}Iniciando: {event.song_title}")
-    elif event.status == "downloading":
-        bar_length = 25
-        filled = int(bar_length * (event.percent / 100.0))
-        bar = "█" * filled + "░" * (bar_length - filled)
-        sys.stdout.write(
-            f"\r   [{bar}] {event.percent_str:>6} | Vel: {event.speed_str:<9} | ETA: {event.eta_str:<6}"
-        )
-        sys.stdout.flush()
-    elif event.status == "converting":
-        print(f"\n   ⚙️ Procesando audio, metadatos y carátula...")
-    elif event.status == "finished":
-        print(f"   ✅ ¡Completado!")
-    elif event.status == "error":
-        print(f"\n   ❌ Error: {event.error_message}")
+    """Callback para mostrar estados y barras de progreso en consola."""
+    console_reporter.handle_event(event)
 
 
 def interactive_wizard() -> None:
     """Guía interactiva paso a paso para el usuario en consola."""
-    print("=" * 60)
-    print("🎵  DESCARGADOR DE MÚSICA DE ALTA CALIDAD")
-    print("=" * 60)
+    print_youtube_banner(
+        title="CRISDESCARGA MÚSICA",
+        subtitle="● MODO INTERACTIVO",
+        music_dir=DEFAULT_OUTPUT_DIR,
+        extra_info=[
+            "\033[97m\033[1mModo de Uso:\033[0m      Descargas directas en Alta Fidelidad (YouTube & Music)",
+            "\033[97m\033[1mFormatos:\033[0m         MP3 (320k), FLAC, M4A, WAV, OPUS con metadatos",
+            "\033[97m\033[1mEstado Sistema:\033[0m   \033[91m\033[1m[ LISTO PARA PROCESAR ENTRADAS ]\033[0m",
+        ],
+    )
 
     # 1. URL o Término de búsqueda
     while True:

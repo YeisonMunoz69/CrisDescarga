@@ -12,14 +12,24 @@ import os
 import sys
 import json
 import glob
+import shutil
 import signal
 import socket
 import asyncio
 import threading
+import subprocess
 import webbrowser
 from pathlib import Path
 from contextlib import asynccontextmanager
 from typing import Optional, List, Dict, Any
+
+# Configuración de encoding para consola Windows
+if sys.platform == "win32":
+    try:
+        sys.stdout.reconfigure(encoding="utf-8", errors="replace")
+        sys.stderr.reconfigure(encoding="utf-8", errors="replace")
+    except AttributeError:
+        pass
 
 import uvicorn
 from fastapi import FastAPI, Request, BackgroundTasks, HTTPException
@@ -28,7 +38,7 @@ from fastapi.staticfiles import StaticFiles
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel
 
-# Importar el motor de descarga
+# Importar el motor de descarga y reportero de consola
 from music_downloader import (
     MusicDownloader,
     DownloadConfig,
@@ -40,6 +50,8 @@ from music_downloader import (
     clean_song_title,
     check_and_ensure_dependencies,
     get_ffmpeg_directory,
+    console_reporter,
+    print_youtube_banner,
 )
 
 # Referencia global al bucle de eventos principal
@@ -186,23 +198,27 @@ async def broadcast_event(data: Dict[str, Any]):
 
 
 def progress_event_bridge(event: ProgressEvent):
-    """Puente seguro entre el callback de MusicDownloader y el loop async principal."""
+    """Puente seguro entre el callback de MusicDownloader, la consola local y el cliente web."""
     global MAIN_EVENT_LOOP
 
-    # Si se solicitó cancelar, emitir estado
+    # 1. Reportar en tiempo real a la consola del servidor
+    console_reporter.handle_event(event)
+
+    # 2. Si se solicitó cancelar, emitir estado
     if current_download_state["cancel_requested"]:
         return
 
+    # 3. Mapear estado al protocolo esperado por el frontend web
     status_es = event.status
     if event.status == "extracting":
         status_es = "analizando"
-    elif event.status == "starting":
+    elif event.status in ("starting", "session_start", "stream_finished"):
         status_es = "iniciando"
     elif event.status == "downloading":
         status_es = "descargando"
-    elif event.status == "converting":
+    elif event.status in ("converting", "conversion_completed", "tagging", "tagging_completed", "lyrics"):
         status_es = "procesando"
-    elif event.status == "finished":
+    elif event.status in ("finished", "finished_item"):
         status_es = "completado"
     elif event.status == "error":
         status_es = "error"
@@ -221,6 +237,8 @@ def progress_event_bridge(event: ProgressEvent):
         "playlist_title": event.playlist_title,
         "error_message": event.error_message,
         "file_path": event.file_path,
+        "overall_percent": round(event.overall_percent, 1),
+        "detail": event.detail,
     }
     
     if MAIN_EVENT_LOOP and MAIN_EVENT_LOOP.is_running():
@@ -251,67 +269,11 @@ def run_download_task(request: DownloadRequest):
 
         downloader = MusicDownloader(config=config, progress_callback=progress_event_bridge)
         
-        # Si se especificaron índices para la playlist, extraer info primero y descargar solo las elegidas
-        if request.selected_indices and len(request.selected_indices) > 0:
-            info = downloader.extract_info(request.query)
-            is_playlist = "_type" in info and info["_type"] == "playlist" or "entries" in info
-            
-            if is_playlist and "entries" in info:
-                entries = [e for e in info.get("entries", []) if e]
-                selected_set = set(request.selected_indices)
-                target_dir = config.resolve_output_path(info.get("title") or "Playlist")
-                ydl_opts = downloader._build_ydl_options(target_dir)
-                
-                import yt_dlp
-                downloaded_items = []
-                failed_items = []
-                total_selected = len(selected_set)
-                current_selected_count = 0
-                
-                with yt_dlp.YoutubeDL(ydl_opts) as ydl:
-                    for idx, entry in enumerate(entries, start=1):
-                        if current_download_state["cancel_requested"]:
-                            break
-                        if idx not in selected_set:
-                            continue
-                        
-                        current_selected_count += 1
-                        downloader.current_item_index = current_selected_count
-                        downloader.total_playlist_items = total_selected
-                        downloader.current_playlist_title = info.get("title") or "Playlist"
-                        raw_title = entry.get("title", f"Pista {idx}")
-                        downloader.current_song_title = clean_song_title(raw_title) if request.clean_titles else raw_title
-                        
-                        progress_event_bridge(ProgressEvent(
-                            status="starting",
-                            song_title=downloader.current_song_title,
-                            current_item=current_selected_count,
-                            total_items=total_selected,
-                            playlist_title=downloader.current_playlist_title,
-                        ))
-                        
-                        entry_url = entry.get("webpage_url") or entry.get("url") or (f"https://www.youtube.com/watch?v={entry.get('id')}" if entry.get('id') else request.query)
-                        try:
-                            ret = ydl.download([entry_url])
-                            if ret == 0:
-                                downloaded_items.append(downloader.current_song_title)
-                            else:
-                                failed_items.append(downloader.current_song_title)
-                        except Exception:
-                            failed_items.append(downloader.current_song_title)
-
-                result = {
-                    "success": len(downloaded_items) > 0,
-                    "target_dir": str(target_dir),
-                    "playlist_title": downloader.current_playlist_title,
-                    "total_items": total_selected,
-                    "downloaded": downloaded_items,
-                    "failed": failed_items,
-                }
-            else:
-                result = downloader.download(request.query)
-        else:
-            result = downloader.download(request.query)
+        result = downloader.download(
+            request.query,
+            selected_indices=request.selected_indices,
+            cancel_check=lambda: current_download_state["cancel_requested"],
+        )
 
         final_payload = {
             "status": "completado" if result.get("success") else "error",
@@ -319,6 +281,7 @@ def run_download_task(request: DownloadRequest):
             "song_title": "Descarga completada con éxito" if result.get("success") else "Hubo inconvenientes en la descarga",
             "percent": 100.0,
             "percent_str": "100%",
+            "overall_percent": 100.0,
         }
         
         if MAIN_EVENT_LOOP and MAIN_EVENT_LOOP.is_running():
@@ -627,15 +590,38 @@ def find_available_port(start_port: int = 8000, max_attempts: int = 10, host: st
     return start_port
 
 
+def find_brave_browser() -> Optional[str]:
+    """Busca la ruta del ejecutable de Brave Browser en el sistema."""
+    candidates = [
+        r"C:\Program Files\BraveSoftware\Brave-Browser\Application\brave.exe",
+        r"C:\Program Files (x86)\BraveSoftware\Brave-Browser\Application\brave.exe",
+        os.path.expandvars(r"%LOCALAPPDATA%\BraveSoftware\Brave-Browser\Application\brave.exe"),
+        os.path.expandvars(r"%APPDATA%\BraveSoftware\Brave-Browser\Application\brave.exe"),
+        os.path.expandvars(r"%ProgramFiles%\BraveSoftware\Brave-Browser\Application\brave.exe"),
+        os.path.expandvars(r"%ProgramFiles(x86)%\BraveSoftware\Brave-Browser\Application\brave.exe"),
+    ]
+    for c in candidates:
+        if os.path.isfile(c):
+            return c
+
+    which_brave = shutil.which("brave") or shutil.which("brave-browser") or shutil.which("brave.exe")
+    if which_brave and os.path.isfile(which_brave):
+        return which_brave
+
+    return None
+
+
 def start_server(host: str = "127.0.0.1", port: int = 8000, open_browser: bool = True):
     """Inicia el servidor local buscando puerto libre y abre el navegador."""
     selected_port = find_available_port(port, host=host)
 
-    print("=" * 65)
-    print("CRISDESCARGA — SERVIDOR WEB LOCAL")
-    print(f"Servidor activo en: http://{host}:{selected_port}")
-    print(f"Carpeta de música: {DEFAULT_OUTPUT_DIR}")
-    print("=" * 65)
+    print_youtube_banner(
+        title="CRISDESCARGA STUDIO",
+        subtitle="● EN EJECUCIÓN",
+        host=host,
+        port=selected_port,
+        music_dir=DEFAULT_OUTPUT_DIR,
+    )
 
     if open_browser:
         def _open():
@@ -645,42 +631,35 @@ def start_server(host: str = "127.0.0.1", port: int = 8000, open_browser: bool =
             ext_dir = (Path(__file__).resolve().parent / "extension").resolve()
             
             opened = False
-            if sys.platform == "win32" and ext_dir.exists():
-                browsers = [
-                    r"C:\Program Files\Google\Chrome\Application\chrome.exe",
-                    r"C:\Program Files (x86)\Google\Chrome\Application\chrome.exe",
-                    os.path.expandvars(r"%LOCALAPPDATA%\Google\Chrome\Application\chrome.exe"),
-                    r"C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe",
-                    r"C:\Program Files\Microsoft\Edge\Application\msedge.exe",
-                    r"C:\Program Files\BraveSoftware\Brave-Browser\Application\brave.exe",
-                ]
-                
-                # Perfil temporal aislado para forzar que Chromium cargue la extensión sin conflicto con ventanas abiertas
-                temp_profile = Path(os.environ.get("TEMP", "C:/Temp")) / "CrisDescargaSessionProfile"
-                temp_profile.mkdir(parents=True, exist_ok=True)
+            brave_path = find_brave_browser()
 
-                for b_path in browsers:
-                    if os.path.exists(b_path):
-                        try:
-                            cmd = [
-                                b_path,
-                                f"--user-data-dir={str(temp_profile)}",
-                                f"--load-extension={str(ext_dir)}",
-                                "--no-first-run",
-                                "--no-default-browser-check",
-                                app_url
-                            ]
-                            subprocess.Popen(cmd)
-                            opened = True
-                            break
-                        except Exception:
-                            pass
+            if brave_path:
+                try:
+                    temp_profile = Path(os.environ.get("TEMP", "C:/Temp")) / "CrisDescargaBraveProfile"
+                    temp_profile.mkdir(parents=True, exist_ok=True)
+                    cmd = [
+                        brave_path,
+                        f"--user-data-dir={str(temp_profile)}",
+                    ]
+                    if ext_dir.exists():
+                        cmd.append(f"--load-extension={str(ext_dir)}")
+                    cmd.extend([
+                        "--no-first-run",
+                        "--no-default-browser-check",
+                        app_url,
+                    ])
+                    subprocess.Popen(cmd)
+                    opened = True
+                except Exception:
+                    opened = False
+
+            # Si el equipo no tiene Brave instalado o falló el lanzamiento, abrir con el navegador predeterminado
             if not opened:
                 webbrowser.open(app_url)
         
         threading.Thread(target=_open, daemon=True).start()
 
-    uvicorn.run(app, host=host, port=selected_port, log_level="info")
+    uvicorn.run(app, host=host, port=selected_port, log_level="info", access_log=False)
 
 
 if __name__ == "__main__":
