@@ -18,6 +18,7 @@ import socket
 import asyncio
 import threading
 import subprocess
+import tempfile
 import webbrowser
 from pathlib import Path
 from contextlib import asynccontextmanager
@@ -591,20 +592,38 @@ def find_available_port(start_port: int = 8000, max_attempts: int = 10, host: st
 
 
 def find_brave_browser() -> Optional[str]:
-    """Busca la ruta del ejecutable de Brave Browser en el sistema."""
-    candidates = [
-        r"C:\Program Files\BraveSoftware\Brave-Browser\Application\brave.exe",
-        r"C:\Program Files (x86)\BraveSoftware\Brave-Browser\Application\brave.exe",
-        os.path.expandvars(r"%LOCALAPPDATA%\BraveSoftware\Brave-Browser\Application\brave.exe"),
-        os.path.expandvars(r"%APPDATA%\BraveSoftware\Brave-Browser\Application\brave.exe"),
-        os.path.expandvars(r"%ProgramFiles%\BraveSoftware\Brave-Browser\Application\brave.exe"),
-        os.path.expandvars(r"%ProgramFiles(x86)%\BraveSoftware\Brave-Browser\Application\brave.exe"),
-    ]
+    """Busca la ruta del ejecutable de Brave Browser en el sistema (Windows, macOS, Linux)."""
+    candidates = []
+
+    if sys.platform == "win32":
+        candidates.extend([
+            r"C:\Program Files\BraveSoftware\Brave-Browser\Application\brave.exe",
+            r"C:\Program Files (x86)\BraveSoftware\Brave-Browser\Application\brave.exe",
+            os.path.expandvars(r"%LOCALAPPDATA%\BraveSoftware\Brave-Browser\Application\brave.exe"),
+            os.path.expandvars(r"%APPDATA%\BraveSoftware\Brave-Browser\Application\brave.exe"),
+            os.path.expandvars(r"%ProgramFiles%\BraveSoftware\Brave-Browser\Application\brave.exe"),
+            os.path.expandvars(r"%ProgramFiles(x86)%\BraveSoftware\Brave-Browser\Application\brave.exe"),
+        ])
+    elif sys.platform == "darwin":
+        # macOS
+        candidates.extend([
+            "/Applications/Brave Browser.app/Contents/MacOS/Brave Browser",
+            os.path.expanduser("~/Applications/Brave Browser.app/Contents/MacOS/Brave Browser"),
+        ])
+    else:
+        # Linux / BSD
+        candidates.extend([
+            "/usr/bin/brave-browser",
+            "/usr/bin/brave",
+            "/snap/bin/brave",
+            "/usr/local/bin/brave-browser",
+        ])
+
     for c in candidates:
-        if os.path.isfile(c):
+        if os.path.isfile(c) and os.access(c, os.X_OK if sys.platform != "win32" else os.R_OK):
             return c
 
-    which_brave = shutil.which("brave") or shutil.which("brave-browser") or shutil.which("brave.exe")
+    which_brave = shutil.which("brave-browser") or shutil.which("brave") or shutil.which("brave.exe")
     if which_brave and os.path.isfile(which_brave):
         return which_brave
 
@@ -635,7 +654,7 @@ def start_server(host: str = "127.0.0.1", port: int = 8000, open_browser: bool =
 
             if brave_path:
                 try:
-                    temp_profile = Path(os.environ.get("TEMP", "C:/Temp")) / "CrisDescargaBraveProfile"
+                    temp_profile = Path(tempfile.gettempdir()) / "CrisDescargaBraveProfile"
                     temp_profile.mkdir(parents=True, exist_ok=True)
                     cmd = [
                         brave_path,

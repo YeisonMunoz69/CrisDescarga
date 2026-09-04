@@ -10,13 +10,21 @@
 Si acabas de clonar este repositorio en un equipo nuevo o formateado, sigue estos pasos para iniciar el entorno en segundos:
 
 ### Prerrequisitos del Sistema
-* **Python 3.10 o superior** ([Descargar en python.org](https://www.python.org/downloads/)).
-* **Importante:** Al instalar Python en Windows, asegúrate de activar la casilla **`"Add python.exe to PATH"`** en el asistente de instalación.
-* *(Opcional pero recomendado)*: **Brave Browser**. Si Brave está instalado, el sistema lo detectará y abrirá automáticamente con la extensión cargada en un perfil aislado. Si no está disponible, abrirá el navegador predeterminado del sistema (Chrome, Edge, Firefox, etc.).
+* **Windows:** Python 3.10 o superior ([python.org](https://www.python.org/downloads/)). Al instalar, marcar la casilla **`"Add python.exe to PATH"`**.
+* **macOS:** Se recomienda instalar Python 3 y FFmpeg mediante Homebrew en una sola orden:
+  ```bash
+  brew install python ffmpeg
+  ```
+* **Linux (Debian / Ubuntu / Mint):** Instalar el intérprete, el gestor de entornos y el códec FFmpeg:
+  ```bash
+  sudo apt update && sudo apt install -y python3 python3-venv ffmpeg
+  ```
+  *(En Fedora: `sudo dnf install -y python3 ffmpeg` | En Arch: `sudo pacman -S python ffmpeg`)*
+* *(Opcional pero recomendado en todos los sistemas)*: **Brave Browser**. Si Brave está instalado, el sistema lo detecta automáticamente en Windows, macOS o Linux y lo abre con la extensión cargada en un perfil aislado. Si no está disponible, abrirá el navegador predeterminado del sistema operativo (Chrome, Edge, Firefox, Safari, etc.).
 
 ---
 
-### Opción A: Inicio Automático en 1 Clic (Recomendado en Windows)
+### Opción A: Inicio en 1 Clic en Windows
 
 No requiere instalar librerías manualmente ni configurar terminales. Los scripts de arranque automatizan todo el proceso:
 
@@ -29,16 +37,29 @@ No requiere instalar librerías manualmente ni configurar terminales. Los script
    * **`Cris-Descarga.exe`** (Lanzador compilado con icono de aplicación)
    * **`Cris-Descarga.bat`** (Script por lotes directo)
    * **`Iniciar-Aplicacion-web.bat`** (Lanzador con consola visible)
-3. **Comportamiento automático del asistente:**
-   * Verifica la existencia y validez del entorno virtual `.venv`.
-   * Si es un equipo nuevo o la carpeta fue movida, crea el entorno e instala en segundo plano las dependencias requeridas (`requirements.txt`).
-   * Inicia el servidor web local y muestra en la terminal el banner ASCII en color rojo.
-   * Abre el navegador (priorizando Brave) en `http://127.0.0.1:8000`.
-4. El sistema queda listo para procesar descargas de audio y listas de reproducción.
+3. El asistente verifica o crea el entorno `.venv`, instala las librerías necesarias, muestra el banner ASCII y abre el navegador en `http://127.0.0.1:8000`.
 
 ---
 
-### Opción B: Inicio Manual por Terminal (Desarrolladores / Linux / macOS)
+### Opción B: Inicio en 1 Clic en macOS y Linux (`iniciar.sh`)
+
+El repositorio incluye un script en Bash que replica la experiencia automática de Windows para entornos Unix:
+
+1. **Clonar o descargar el repositorio:**
+   ```bash
+   git clone https://github.com/YeisonMunoz69/CrisDescarga.git
+   cd CrisDescarga
+   ```
+2. **Dar permisos de ejecución y ejecutar:**
+   ```bash
+   chmod +x iniciar.sh
+   ./iniciar.sh
+   ```
+3. El script comprueba la presencia de `python3` y `ffmpeg`, crea el entorno `.venv` si no existe, instala las dependencias de `requirements.txt` silenciosamente, lanza el servidor local y abre Brave o el navegador predeterminado.
+
+---
+
+### Opción C: Inicio Manual por Terminal (Desarrolladores / Multiplataforma)
 
 Para desplegar y controlar el servicio paso a paso mediante consola:
 
@@ -47,7 +68,7 @@ Para desplegar y controlar el servicio paso a paso mediante consola:
 cd CrisDescarga
 
 # 2. Crear el entorno virtual
-python -m venv .venv
+python3 -m venv .venv
 
 # 3. Activar el entorno virtual
 # En Windows (PowerShell / CMD):
@@ -196,9 +217,10 @@ Instrucciones para la toma y edición de cada imagen:
 ```text
 CrisDescarga/
 ├── README.md                  # Documentación principal del sistema
-├── Cris-Descarga.exe          # Lanzador ejecutable con icono nativo
-├── Cris-Descarga.bat          # Lanzador principal por script por lotes
-├── Iniciar-Aplicacion-web.bat # Lanzador alternativo con consola visible
+├── iniciar.sh                 # Lanzador automático para macOS y Linux
+├── Cris-Descarga.exe          # Lanzador ejecutable con icono nativo (Windows)
+├── Cris-Descarga.bat          # Lanzador principal por script por lotes (Windows)
+├── Iniciar-Aplicacion-web.bat # Lanzador alternativo con consola visible (Windows)
 ├── Configurar-Equipo-Nuevo.bat# Asistente de configuración y reparación de entorno
 ├── instalar_extension.bat     # Asistente para carga de la extensión de navegador
 ├── Musica/                    # Directorio de almacenamiento de canciones

@@ -11,6 +11,7 @@ __pycache__/
 # Archivos de música descargados y temporales
 Musica/*
 !Musica/.gitkeep
+codigo/Skill-Frontend.md
 *.part
 *.ytdl
 *.temp

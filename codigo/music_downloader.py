@@ -403,13 +403,14 @@ def clean_song_title(title: Optional[str]) -> str:
 
 
 def get_ffmpeg_directory() -> Optional[str]:
-    """Busca y retorna el directorio que contiene ffmpeg.exe y ffprobe.exe."""
+    """Busca y retorna el directorio que contiene el ejecutable de ffmpeg."""
     # 1. Comprobar si ya está en PATH
     found = shutil.which("ffmpeg")
     if found:
         return str(Path(found).parent)
 
     # 2. Comprobar rutas portables relativas al proyecto USB
+    binary_name = "ffmpeg.exe" if sys.platform == "win32" else "ffmpeg"
     portable_paths = [
         _current_dir / "bin",
         _current_dir.parent / "bin",
@@ -419,10 +420,33 @@ def get_ffmpeg_directory() -> Optional[str]:
         _current_dir.parent / "ffmpeg",
     ]
     for p in portable_paths:
-        if (p / "ffmpeg.exe").exists():
+        if (p / binary_name).exists():
             return str(p)
 
-    # 3. Rutas conocidas en Windows (WinGet Packages, Links, Program Files)
+    # 3. macOS: Rutas de Homebrew (Apple Silicon / Intel) y MacPorts
+    if sys.platform == "darwin":
+        mac_paths = [
+            Path("/opt/homebrew/bin"),
+            Path("/usr/local/bin"),
+            Path("/opt/local/bin"),
+            Path(os.path.expanduser("~/homebrew/bin")),
+        ]
+        for p in mac_paths:
+            if (p / "ffmpeg").exists():
+                return str(p)
+
+    # 4. Linux: Rutas estándar del sistema
+    if sys.platform.startswith("linux"):
+        linux_paths = [
+            Path("/usr/bin"),
+            Path("/usr/local/bin"),
+            Path("/snap/bin"),
+        ]
+        for p in linux_paths:
+            if (p / "ffmpeg").exists():
+                return str(p)
+
+    # 5. Rutas conocidas en Windows (WinGet Packages, Links, Program Files)
     if sys.platform == "win32":
         possible_roots = [
             Path(os.environ.get("LOCALAPPDATA", "")) / "Microsoft" / "WinGet" / "Packages",
