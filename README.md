@@ -23,7 +23,7 @@
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
 ```
 
-> **Descargador y conversor de audio de alta fidelidad para YouTube y YouTube Music.**  
+> **Descargador y conversor de audio de alta fidelidad para YouTube y YouTube Music.**\
 > Diseñado para ejecutarse localmente, con interfaz web dedicada, terminal estilo Linux, extensión de navegador en 1-clic y portabilidad total (Windows, macOS y memorias USB).
 
 ---
@@ -167,26 +167,6 @@ En la actualidad, el modelo de distribución de música se ha consolidado casi e
 
 ## Galería Visual y Flujo de Operación
 
-El repositorio está configurado para mostrar las capturas de pantalla de ambos entornos operativos alojadas en `docs/screenshots/windows/` y `docs/screenshots/macos/`:
-
-```text
-CrisDescarga/
-└── docs/
-    └── screenshots/
-        ├── windows/
-        │   ├── 01-consola-banner.png
-        │   ├── 02-consola-progreso.png
-        │   ├── 03-interfaz-web.png
-        │   ├── 04-extension-youtube.png
-        │   └── 05-carpeta-musica.png
-        └── macos/
-            ├── 01-consola-banner.png
-            ├── 02-consola-progreso.png
-            ├── 03-interfaz-web.png
-            ├── 04-extension-youtube.png
-            └── 05-carpeta-musica.png
-```
-
 ---
 
 ### 1. Banner de Inicio en Terminal
@@ -235,7 +215,7 @@ CrisDescarga/
 | :------------------------------------------------------------------: | :--------------------------------------------------------------: |
 | ![Musica en Windows](docs/screenshots/windows/05-carpeta-musica.png) | ![Musica en macOS](docs/screenshots/macos/05-carpeta-musica.png) |
 
-- **Detalle a capturar:** Carpeta `Musica/` en vista de iconos grandes o carátulas con los archivos de audio y sus portadas HD incrustadas.
+- **Detalle a capturar:** Carpeta `Musica/` en vista de iconos grandes o carátulas con los archivos de audio y sus portadas HD incrustadas. Sin olvidar que las canciones incluyen la letra para reproductores mp3 compatibles con esta función.
 
 ---
 
