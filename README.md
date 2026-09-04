@@ -131,84 +131,77 @@ En la actualidad, el modelo de distribución de música se ha consolidado casi e
 
 ---
 
-## Guía para Capturas de Pantalla
+## Galería Visual y Flujo de Operación
 
-Para documentar visualmente el repositorio en GitHub, se recomienda capturar las siguientes pantallas y guardarlas en la ruta `docs/screenshots/`:
+El repositorio está configurado para mostrar las capturas de pantalla de ambos entornos operativos alojadas en `docs/screenshots/windows/` y `docs/screenshots/macos/`:
 
 ```text
 CrisDescarga/
 └── docs/
     └── screenshots/
-        ├── 01-consola-banner.png
-        ├── 02-consola-progreso.png
-        ├── 03-interfaz-web.png
-        ├── 04-extension-youtube.png
-        └── 05-carpeta-musica.png
+        ├── windows/
+        │   ├── 01-consola-banner.png
+        │   ├── 02-consola-progreso.png
+        │   ├── 03-interfaz-web.png
+        │   ├── 04-extension-youtube.png
+        │   └── 05-carpeta-musica.png
+        └── macos/
+            ├── 01-consola-banner.png
+            ├── 02-consola-progreso.png
+            ├── 03-interfaz-web.png
+            ├── 04-extension-youtube.png
+            └── 05-carpeta-musica.png
 ```
 
-Instrucciones para la toma y edición de cada imagen:
+---
+
+### 1. Banner de Inicio en Terminal
+
+| Windows (PowerShell / Terminal) | macOS (Terminal / iTerm2) |
+| :---: | :---: |
+| ![Banner en Windows](docs/screenshots/windows/01-consola-banner.png) | ![Banner en macOS](docs/screenshots/macos/01-consola-banner.png) |
+
+* **Detalle a capturar:** Ventana de terminal al arrancar el servicio con el logo ASCII en color rojo, el botón de reproducción y el estado `● EN EJECUCIÓN`.
 
 ---
 
-### Captura 1: Banner de Terminal Estilo Linux
-* **Contenido a mostrar:** Ventana de la consola (PowerShell, Windows Terminal o CMD) al ejecutar el servicio, mostrando el logotipo ASCII de YouTube en color rojo con el botón de reproducción en blanco.
-* **Elementos a resaltar con recuadro (rojo o verde):**
-  * El indicador de estado `● EN EJECUCIÓN`.
-  * La dirección local `http://127.0.0.1:8000`.
-  * La línea `[ SERVICIO ACTIVO • ESCUCHANDO PETICIONES ]`.
-* **Referencia en Markdown:**
-  ```markdown
-  ![Banner de Consola](docs/screenshots/01-consola-banner.png)
-  ```
+### 2. Proceso de Descarga y Conversión en Consola
+
+| Windows | macOS |
+| :---: | :---: |
+| ![Progreso en Windows](docs/screenshots/windows/02-consola-progreso.png) | ![Progreso en macOS](docs/screenshots/macos/02-consola-progreso.png) |
+
+* **Detalle a capturar:** Terminal mostrando la barra de descarga al 100%, la compresión de audio con FFmpeg (MP3 320 kbps o FLAC) y la confirmación final de metadatos con el peso del archivo.
 
 ---
 
-### Captura 2: Proceso de Descarga y Conversión en Consola
-* **Contenido a mostrar:** La terminal durante una descarga en curso, mostrando la barra de progreso, velocidad, tiempo estimado, y los mensajes de post-procesamiento:
-  * Descarga de flujo al 100%.
-  * Inicio de compresión a MP3 (320 kbps) o FLAC.
-  * Incrustación de etiquetas y carátula HD.
-  * Tamaño final del archivo generado.
-* **Elementos a resaltar:**
-  * La línea de compresión de audio y la confirmación de finalización con el tamaño en MB.
-* **Referencia en Markdown:**
-  ```markdown
-  ![Progreso y Conversion en Consola](docs/screenshots/02-consola-progreso.png)
-  ```
+### 3. Panel de Control Web Local
+
+| Windows (Brave / Chrome / Edge) | macOS (Brave / Safari / Chrome) |
+| :---: | :---: |
+| ![Interfaz Web en Windows](docs/screenshots/windows/03-interfaz-web.png) | ![Interfaz Web en macOS](docs/screenshots/macos/03-interfaz-web.png) |
+
+* **Detalle a capturar:** Interfaz web local en `http://127.0.0.1:8000` con el selector de calidad y la biblioteca de descargas recientes.
 
 ---
 
-### Captura 3: Interfaz Web Local
-* **Contenido a mostrar:** La aplicación web abierta en el navegador (`http://127.0.0.1:8000`), mostrando el cuadro de búsqueda, el selector de calidad y la biblioteca de pistas descargadas.
-* **Elementos a resaltar:**
-  * El menú desplegable de formatos (MP3 320k, FLAC, M4A).
-  * La lista de pistas disponibles en la biblioteca local.
-* **Referencia en Markdown:**
-  ```markdown
-  ![Interfaz Web Local](docs/screenshots/03-interfaz-web.png)
-  ```
+### 4. Extensión 1-Clic en YouTube / YouTube Music
+
+| Windows | macOS |
+| :---: | :---: |
+| ![Extension en Windows](docs/screenshots/windows/04-extension-youtube.png) | ![Extension en macOS](docs/screenshots/macos/04-extension-youtube.png) |
+
+* **Detalle a capturar:** Pestaña de YouTube o YouTube Music con el botón flotante **"Descargar Pista"** integrado directamente en la interfaz.
 
 ---
 
-### Captura 4: Extensión 1-Clic en YouTube / YouTube Music
-* **Contenido a mostrar:** Vista de una pestaña de YouTube con un video musical en reproducción, destacando el botón superpuesto de descarga.
-* **Elementos a resaltar:**
-  * Un recuadro delimitando el botón flotante **"Descargar Pista"**.
-* **Referencia en Markdown:**
-  ```markdown
-  ![Boton 1-Clic en YouTube](docs/screenshots/04-extension-youtube.png)
-  ```
+### 5. Biblioteca de Música Organizada
 
----
+| Windows (Explorador de Archivos) | macOS (Finder) |
+| :---: | :---: |
+| ![Musica en Windows](docs/screenshots/windows/05-carpeta-musica.png) | ![Musica en macOS](docs/screenshots/macos/05-carpeta-musica.png) |
 
-### Captura 5: Carpeta de Música Organizada
-* **Contenido a mostrar:** El Explorador de archivos de Windows en la carpeta `Musica/`, configurado en vista de "Iconos grandes" o "Mosaicos", evidenciando los archivos con sus carátulas de portada visibles y nombres de archivo estandarizados.
-* **Elementos a resaltar:**
-  * La presencia de carátulas incrustadas y la limpieza de los nombres de archivo.
-* **Referencia en Markdown:**
-  ```markdown
-  ![Biblioteca Local con Metadatos](docs/screenshots/05-carpeta-musica.png)
-  ```
+* **Detalle a capturar:** Carpeta `Musica/` en vista de iconos grandes o carátulas con los archivos de audio y sus portadas HD incrustadas.
 
 ---
 
@@ -223,7 +216,11 @@ CrisDescarga/
 ├── Iniciar-Aplicacion-web.bat # Lanzador alternativo con consola visible (Windows)
 ├── Configurar-Equipo-Nuevo.bat# Asistente de configuración y reparación de entorno
 ├── instalar_extension.bat     # Asistente para carga de la extensión de navegador
-├── Musica/                    # Directorio de almacenamiento de canciones
+├── Musica/                    # Directorio local de almacenamiento de canciones
+├── docs/
+│   └── screenshots/
+│       ├── windows/           # Capturas de pantalla en entorno Windows
+│       └── macos/             # Capturas de pantalla en entorno macOS
 ├── codigo/
 │   ├── app.ico                # Icono de la aplicación
 │   ├── server.py              # Backend FastAPI, SSE y servidor web local
