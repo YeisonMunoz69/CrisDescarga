@@ -6,7 +6,17 @@
   function getCleanTrackUrl() {
     try {
       const url = new URL(window.location.href);
-      const videoId = url.searchParams.get("v");
+      let videoId = url.searchParams.get("v");
+
+      // Soporte para YouTube Shorts
+      if (!videoId && url.pathname.startsWith("/shorts/")) {
+        videoId = url.pathname.split("/")[2];
+      }
+      // Soporte para enlaces cortos youtu.be
+      if (!videoId && url.hostname.includes("youtu.be")) {
+        videoId = url.pathname.replace(/^\//, "");
+      }
+
       if (!videoId) return null;
 
       // Aislamiento estricto: enlace limpio sin playlist ni índice
@@ -24,11 +34,16 @@
     const ytmTitle = document.querySelector("ytmusic-player-bar .title, .ytmusic-player-bar .title, ytmusic-player-bar yt-formatted-string.title");
     if (ytmTitle && ytmTitle.textContent.trim()) return ytmTitle.textContent.trim();
 
-    // 2. Regular YouTube title selector
-    const ytTitle = document.querySelector("#title h1 yt-formatted-string, h1.ytd-watch-metadata yt-formatted-string, #container h1.title");
+    // 2. Regular YouTube title selector (actual y moderno)
+    const ytTitle = document.querySelector("#title h1 yt-formatted-string, h1.ytd-watch-metadata yt-formatted-string, ytd-watch-metadata #title h1, #container h1.title");
     if (ytTitle && ytTitle.textContent.trim()) return ytTitle.textContent.trim();
 
-    return document.title.replace(" - YouTube", "").replace(" - YouTube Music", "").trim();
+    // Limpiar prefijo de notificaciones de YouTube ej: "(1) Título de Canción - YouTube"
+    return document.title
+      .replace(/^\(\d+\)\s*/, "")
+      .replace(" - YouTube", "")
+      .replace(" - YouTube Music", "")
+      .trim();
   }
 
   function showToast(message, type = "success") {
@@ -66,6 +81,13 @@
 
     floatingBtn.addEventListener("click", async (e) => {
       e.stopPropagation();
+
+      // Verificar si el contexto de la extensión sigue vivo
+      if (!chrome.runtime || !chrome.runtime.id) {
+        showToast("La extensión fue actualizada o recargada. Por favor recarga esta pestaña.", "warning");
+        return;
+      }
+
       const cleanUrl = getCleanTrackUrl();
       if (!cleanUrl) {
         showToast("No se detectó ninguna canción activa en reproducción.", "warning");
@@ -77,44 +99,58 @@
       floatingBtn.style.opacity = "0.7";
       labelSpan.textContent = "Comprobando...";
 
-      chrome.runtime.sendMessage(
-        {
-          action: "downloadSong",
-          payload: {
-            url: cleanUrl,
-            title: title,
-            check_duplicates: true,
-            format: "mp3",
-            quality: "320"
-          }
-        },
-        (response) => {
-          floatingBtn.style.opacity = "1";
-          labelSpan.textContent = "Descargar Pista";
+      try {
+        chrome.runtime.sendMessage(
+          {
+            action: "downloadSong",
+            payload: {
+              url: cleanUrl,
+              title: title,
+              check_duplicates: true,
+              format: "mp3",
+              quality: "320"
+            }
+          },
+          (response) => {
+            floatingBtn.style.opacity = "1";
+            labelSpan.textContent = "Descargar Pista";
 
-          if (!response) {
-            showToast("No se pudo comunicar con CrisDescarga. Asegúrate de que el programa esté abierto.", "error");
-            return;
-          }
+            if (chrome.runtime.lastError) {
+              showToast("Error de conexión con la extensión. Recarga esta pestaña.", "error");
+              return;
+            }
 
-          if (response.success) {
-            showToast(`Descargando en 320 kbps: ${title}`, "success");
-          } else if (response.duplicate) {
-            showToast(response.message, "warning");
-          } else if (response.isOffline) {
-            showToast(response.message, "error");
-          } else {
-            showToast(response.message, "error");
+            if (!response) {
+              showToast("No se pudo comunicar con CrisDescarga. Asegúrate de que el programa esté abierto.", "error");
+              return;
+            }
+
+            if (response.success) {
+              showToast(`Descargando en 320 kbps: ${title}`, "success");
+            } else if (response.duplicate) {
+              showToast(response.message, "warning");
+            } else if (response.isOffline) {
+              showToast(response.message, "error");
+            } else {
+              showToast(response.message || "Error al procesar la descarga.", "error");
+            }
           }
-        }
-      );
+        );
+      } catch (err) {
+        floatingBtn.style.opacity = "1";
+        labelSpan.textContent = "Descargar Pista";
+        showToast("Por favor recarga esta pestaña para reconectar con CrisDescarga.", "warning");
+      }
     });
 
     document.body.appendChild(floatingBtn);
   }
 
   function checkPlayerPage() {
-    const isWatch = window.location.href.includes("watch?") || window.location.href.includes("/watch");
+    const isWatch = window.location.href.includes("watch?") || 
+                    window.location.href.includes("/watch") ||
+                    window.location.href.includes("/shorts/");
+
     if (isWatch) {
       createFloatingButton();
       if (floatingBtn) floatingBtn.style.display = "inline-flex";

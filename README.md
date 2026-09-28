@@ -13,13 +13,13 @@
 
 ```text
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
-  ▄███████████▄    CRISDESCARGA STUDIO v2.1.0   ● EN EJECUCIÓN
+  ▄███████████▄    CRISDESCARGA STUDIO v2.1.0   ● EN FUTURA EJECUCIÓN 
   █████░▀██████    ────────────────────────────────────────────────────────
   █████░░░▀████    Servidor Local:   http://127.0.0.1:8000
   █████░░░▄████    Carpeta Música:   ./Musica
   █████░▄██████    Motor de Audio:   yt-dlp + FFmpeg Studio (320 kbps / FLAC)
   █████████████    Extensión Web:    Integración 1-Clic (Brave / Multiplataforma)
-  ─▀▀▀▀▀▀▀▀▀▀▀─    Estado Sistema:   [ SERVICIO ACTIVO • ESCUCHANDO PETICIONES ]
+  ─▀▀▀▀▀▀▀▀▀▀▀─    Estado Sistema:   [ SERVICIO ACTIVO • ESCUCHARÁ TUS PETICIONES ]
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
 ```
 

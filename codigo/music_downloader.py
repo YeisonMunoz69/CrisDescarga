@@ -693,10 +693,12 @@ class MusicDownloader:
             except Exception as e:
                 print(f"[Callback Error]: {e}", file=sys.stderr)
 
-    def extract_info(self, url_or_search: str) -> Dict[str, Any]:
+    def extract_info(self, url_or_search: str, use_cookies: bool = False) -> Dict[str, Any]:
         """
         Extrae información y metadatos de un video, búsqueda o playlist
         sin descargar los archivos.
+        Por defecto NO usa cookies para evitar que YouTube desactive los clientes
+        móviles (android/ios) y exija tokens PO / SABR en clientes web.
         """
         import yt_dlp
 
@@ -704,55 +706,74 @@ class MusicDownloader:
         if not (query.startswith("http://") or query.startswith("https://") or query.startswith("ytsearch")):
             query = f"ytsearch1:{query}"
 
-        ydl_opts = {
-            "extract_flat": "in_playlist",
-            "skip_download": True,
-            "quiet": True,
-            "no_warnings": True,
-            "extractor_args": {
-                "youtube": {
-                    "player_client": ["android", "web", "mweb", "ios"],
+        def _get_opts(with_cookies: bool):
+            opts = {
+                "extract_flat": "in_playlist",
+                "skip_download": True,
+                "quiet": True,
+                "no_warnings": True,
+                "js_runtimes": {"node": {}},
+            }
+            if with_cookies:
+                cookie_candidates = [
+                    _current_dir / "cookies.txt",
+                    _current_dir.parent / "cookies.txt",
+                    Path.cwd() / "cookies.txt",
+                ]
+                for c_file in cookie_candidates:
+                    if c_file.is_file() and c_file.stat().st_size > 50:
+                        opts["cookiefile"] = str(c_file.resolve())
+                        break
+            else:
+                opts["extractor_args"] = {
+                    "youtube": {
+                        "player_client": ["android", "web", "mweb", "ios"],
+                    }
                 }
-            },
-        }
+            ffmpeg_dir = get_ffmpeg_directory()
+            if ffmpeg_dir:
+                opts["ffmpeg_location"] = ffmpeg_dir
+            return opts
 
-        # Comprobar si existe cookies.txt para saltar restricciones de edad
-        cookie_candidates = [
-            _current_dir / "cookies.txt",
-            _current_dir.parent / "cookies.txt",
-            Path.cwd() / "cookies.txt",
-        ]
-        for c_file in cookie_candidates:
-            if c_file.is_file() and c_file.stat().st_size > 50:
-                ydl_opts["cookiefile"] = str(c_file.resolve())
-                break
+        def _execute(opts_dict: Dict[str, Any]) -> Dict[str, Any]:
+            with yt_dlp.YoutubeDL(opts_dict) as ydl:
+                res = ydl.extract_info(query, download=False)
+                if not res:
+                    return {}
+                if "entries" in res and res.get("entries"):
+                    for entry in res["entries"]:
+                        if entry and not entry.get("thumbnail") and entry.get("id"):
+                            entry["thumbnail"] = f"https://i.ytimg.com/vi/{entry['id']}/hqdefault.jpg"
+                elif not res.get("thumbnail") and res.get("id"):
+                    res["thumbnail"] = f"https://i.ytimg.com/vi/{res['id']}/hqdefault.jpg"
+                return res
 
-        ffmpeg_dir = get_ffmpeg_directory()
-        if ffmpeg_dir:
-            ydl_opts["ffmpeg_location"] = ffmpeg_dir
+        try:
+            return _execute(_get_opts(with_cookies=use_cookies))
+        except Exception as e:
+            err_str = str(e)
 
-        with yt_dlp.YoutubeDL(ydl_opts) as ydl:
-            try:
-                info = ydl.extract_info(query, download=False)
-            except Exception as e:
-                err_str = str(e)
-                if "Sign in to confirm your age" in err_str or "inappropriate for some users" in err_str:
-                    alt_info = resolve_clean_audio_alternative(query)
-                    if alt_info:
-                        return alt_info
-                raise e
-            if not info:
-                return {}
+            # Si se usaron cookies y falló por formato no disponible o recarga, reintentar SIN cookies
+            if use_cookies and ("Requested format is not available" in err_str or "page needs to be reloaded" in err_str):
+                try:
+                    return _execute(_get_opts(with_cookies=False))
+                except Exception:
+                    pass
 
-            # Si es búsqueda individual o video y no trajo miniatura directa, resolverla
-            if "entries" in info and info.get("entries"):
-                for entry in info["entries"]:
-                    if entry and not entry.get("thumbnail") and entry.get("id"):
-                        entry["thumbnail"] = f"https://i.ytimg.com/vi/{entry['id']}/hqdefault.jpg"
-            elif not info.get("thumbnail") and info.get("id"):
-                info["thumbnail"] = f"https://i.ytimg.com/vi/{info['id']}/hqdefault.jpg"
+            # Si NO se usaron cookies y falló por restricción de edad, reintentar CON cookies
+            if not use_cookies and ("Sign in to confirm your age" in err_str or "inappropriate for some users" in err_str):
+                try:
+                    return _execute(_get_opts(with_cookies=True))
+                except Exception:
+                    pass
 
-            return info
+            # Si falló por restricción de edad o formato y no se pudo resolver, buscar alternativa limpia
+            if "Sign in to confirm your age" in err_str or "inappropriate for some users" in err_str or "Requested format is not available" in err_str:
+                alt_info = resolve_clean_audio_alternative(query)
+                if alt_info:
+                    return alt_info
+
+            raise e
 
     def _calc_overall_percent(self, current_item_percent: float) -> float:
         """Calcula el porcentaje global ponderado en base al elemento actual y el total."""
@@ -907,7 +928,7 @@ class MusicDownloader:
                 detail="Descarga de flujo completada (100%). Iniciando conversión...",
             ))
 
-    def _build_ydl_options(self, target_dir: Path) -> Dict[str, Any]:
+    def _build_ydl_options(self, target_dir: Path, use_cookies: bool = False) -> Dict[str, Any]:
         """Construye las opciones de configuración para YoutubeDL."""
         target_dir.mkdir(parents=True, exist_ok=True)
         
@@ -957,23 +978,26 @@ class MusicDownloader:
             "quiet": True,
             "no_warnings": True,
             "noprogress": True,
-            "extractor_args": {
+            "js_runtimes": {"node": {}},
+        }
+
+        # Solo adjuntar cookies si se solicita explícitamente (ej: contenido con restricción de edad)
+        if use_cookies:
+            cookie_candidates = [
+                _current_dir / "cookies.txt",
+                _current_dir.parent / "cookies.txt",
+                Path.cwd() / "cookies.txt",
+            ]
+            for c_file in cookie_candidates:
+                if c_file.is_file() and c_file.stat().st_size > 50:
+                    ydl_opts["cookiefile"] = str(c_file.resolve())
+                    break
+        else:
+            ydl_opts["extractor_args"] = {
                 "youtube": {
                     "player_client": ["android", "web", "mweb", "ios"],
                 }
-            },
-        }
-
-        # Comprobar si existe cookies.txt para saltar restricciones de edad
-        cookie_candidates = [
-            _current_dir / "cookies.txt",
-            _current_dir.parent / "cookies.txt",
-            Path.cwd() / "cookies.txt",
-        ]
-        for c_file in cookie_candidates:
-            if c_file.is_file() and c_file.stat().st_size > 50:
-                ydl_opts["cookiefile"] = str(c_file.resolve())
-                break
+            }
 
         # Especificar ubicación exacta de FFmpeg para que yt-dlp nunca falle
         ffmpeg_dir = get_ffmpeg_directory()
@@ -1012,19 +1036,25 @@ class MusicDownloader:
         ))
         
         try:
-            info = self.extract_info(query)
+            info = self.extract_info(query, use_cookies=False)
         except Exception as e:
             err_str = str(e)
             alt_info = None
             if "Sign in to confirm your age" in err_str or "inappropriate for some users" in err_str:
+                try:
+                    info = self.extract_info(query, use_cookies=True)
+                except Exception:
+                    alt_info = resolve_clean_audio_alternative(query)
+            elif "Requested format is not available" in err_str:
                 alt_info = resolve_clean_audio_alternative(query)
             
-            if alt_info:
-                info = alt_info
-            else:
-                err_msg = f"Error al obtener información de la URL/Búsqueda: {e}"
-                self._emit_event(ProgressEvent(status="error", error_message=err_msg, audio_format=fmt_u, audio_quality=q_val))
-                return {"success": False, "error": err_msg, "downloaded": [], "failed": []}
+            if 'info' not in locals() or not info:
+                if alt_info:
+                    info = alt_info
+                else:
+                    err_msg = f"Error al obtener información de la URL/Búsqueda: {e}"
+                    self._emit_event(ProgressEvent(status="error", error_message=err_msg, audio_format=fmt_u, audio_quality=q_val))
+                    return {"success": False, "error": err_msg, "downloaded": [], "failed": []}
 
         if not info:
             err_msg = "No se encontró ningún video o contenido disponible."
@@ -1064,7 +1094,7 @@ class MusicDownloader:
             detail=str(target_dir),
         ))
 
-        ydl_opts = self._build_ydl_options(target_dir)
+        ydl_opts = self._build_ydl_options(target_dir, use_cookies=False)
 
         downloaded_items: List[str] = []
         failed_items: List[str] = []
