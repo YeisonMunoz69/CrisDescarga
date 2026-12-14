@@ -100,6 +100,7 @@ async function checkBackendHealth() {
       if (data && data.dependencies_ok !== undefined) {
         chrome.action.setBadgeText({ text: "ON" });
         chrome.action.setBadgeBackgroundColor({ color: "#22c55e" });
+        syncCookiesWithBackend();
         return true;
       }
     }
@@ -108,6 +109,26 @@ async function checkBackendHealth() {
   }
   chrome.action.setBadgeText({ text: "" });
   return false;
+}
+
+async function getBackendStatus() {
+  try {
+    const backendUrl = await getBackendUrl();
+    const res = await fetch(`${backendUrl}/api/status`, { method: "GET" });
+    if (!res.ok) return { ok: false };
+    const data = await res.json();
+    if (data && data.dependencies_ok !== undefined) {
+      return {
+        ok: true,
+        isDownloading: Boolean(data.is_downloading),
+        dependenciesOk: Boolean(data.dependencies_ok),
+        lastEvent: data.last_event || null
+      };
+    }
+  } catch (e) {
+    // Backend offline
+  }
+  return { ok: false };
 }
 
 chrome.runtime.onInstalled.addListener(() => {
@@ -123,6 +144,13 @@ chrome.runtime.onMessage.addListener((request, sender, sendResponse) => {
   if (request.action === "checkHealth") {
     checkBackendHealth().then((isOnline) => {
       sendResponse({ isOnline });
+    });
+    return true;
+  }
+
+  if (request.action === "getStatus") {
+    getBackendStatus().then((status) => {
+      sendResponse(status);
     });
     return true;
   }
@@ -156,6 +184,12 @@ async function handleDownload(payload) {
         message: "No se pudo conectar con CrisDescarga (puerto en conflicto con otro servicio)."
       };
     }
+    if (healthData.dependencies_ok === false) {
+      return {
+        success: false,
+        message: "Faltan dependencias en CrisDescarga (yt-dlp-ejs o FFmpeg). Revisa la consola del servidor."
+      };
+    }
 
     // 2. Si está activo check_duplicates, verificar primero
     if (payload.check_duplicates) {
@@ -163,7 +197,7 @@ async function handleDownload(payload) {
         const dupRes = await fetch(`${backendUrl}/api/check-duplicates`, {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ titles: [payload.title || payload.query] })
+          body: JSON.stringify({ titles: [payload.title || payload.url] })
         });
         if (dupRes.ok) {
           const dupData = await dupRes.json();

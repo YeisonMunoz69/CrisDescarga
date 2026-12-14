@@ -44,6 +44,10 @@ if [ ! -d ".venv" ] || [ ! -f ".venv/bin/python" ]; then
     pip install -r codigo/requirements.txt --quiet
 else
     source .venv/bin/activate
+    if ! python3 -c "import fastapi, yt_dlp, yt_dlp_ejs, uvicorn, mutagen, requests" >/dev/null 2>&1; then
+        echo "[INFO] Actualizando dependencias del proyecto (yt-dlp[default], yt-dlp-ejs)..."
+        pip install --upgrade -r codigo/requirements.txt --quiet
+    fi
 fi
 
 # 3. Iniciar el servidor local

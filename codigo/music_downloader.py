@@ -338,6 +338,9 @@ class ConsoleProgressReporter:
 
             elif st == "finished":
                 self._end_progress_line()
+                if event.total_items > 0 and event.current_item == 0:
+                    print(f"   ❌ {RED}No se pudo descargar ninguna pista. Revisa los errores anteriores.{RESET}\n", flush=True)
+                    return
                 print(f"\n{border}")
                 print(f" {GREEN}{BOLD}🎉 ¡DESCARGA Y CONVERSIÓN COMPLETADA!{RESET}")
                 print(f"{border}")
@@ -464,31 +467,129 @@ def get_ffmpeg_directory() -> Optional[str]:
     return None
 
 
+def _ensure_windows_tool_paths() -> None:
+    """Añade rutas comunes de Python, FFmpeg, Node.js y Deno al PATH en Windows."""
+    if sys.platform != "win32":
+        return
+
+    extra_paths = [
+        Path(os.environ.get("APPDATA", "")) / "Python" / f"Python{sys.version_info.major}{sys.version_info.minor}" / "Scripts",
+        Path(os.environ.get("LOCALAPPDATA", "")) / "Microsoft" / "WinGet" / "Links",
+        Path(os.environ.get("PROGRAMFILES", "")) / "ffmpeg" / "bin",
+        Path(os.environ.get("USERPROFILE", "")) / "AppData" / "Local" / "ffmpeg" / "bin",
+        Path(os.environ.get("PROGRAMFILES", "")) / "nodejs",
+        Path(os.environ.get("LOCALAPPDATA", "")) / "Programs" / "nodejs",
+        Path(os.environ.get("USERPROFILE", "")) / ".deno" / "bin",
+        Path(os.environ.get("LOCALAPPDATA", "")) / "Programs" / "deno",
+    ]
+    current_path = os.environ.get("PATH", "")
+    for p in extra_paths:
+        if p.exists() and str(p) not in current_path:
+            current_path = str(p) + os.pathsep + current_path
+    os.environ["PATH"] = current_path
+
+
+def get_js_runtimes_config() -> Dict[str, Dict[str, Any]]:
+    """
+    Construye el mapa de runtimes JavaScript soportados por yt-dlp (deno, node, bun, quickjs).
+    Asegura que Node.js u otros intérpretes instalados en el sistema sean detectados.
+    """
+    _ensure_windows_tool_paths()
+    runtimes: Dict[str, Dict[str, Any]] = {}
+    for rt in ("deno", "node", "bun", "quickjs"):
+        rt_path = shutil.which(rt)
+        runtimes[rt] = {"path": rt_path} if rt_path else {}
+    return runtimes
+
+
+def find_cookie_file() -> Optional[Path]:
+    """Busca un archivo cookies.txt válido en ubicaciones conocidas del proyecto."""
+    cookie_candidates = [
+        _current_dir / "cookies.txt",
+        _current_dir.parent / "cookies.txt",
+        Path.cwd() / "cookies.txt",
+    ]
+    for c_file in cookie_candidates:
+        if c_file.is_file() and c_file.stat().st_size > 50:
+            return c_file.resolve()
+    return None
+
+
+def _normalize_yt_error(err_str: str) -> str:
+    return (err_str or "").replace("\u2019", "'").replace("\u2018", "'").lower()
+
+
+def _is_age_restricted_error(err_str: str) -> bool:
+    norm = _normalize_yt_error(err_str)
+    return any(tok in norm for tok in ("confirm your age", "inappropriate for some users", "age-restricted"))
+
+
+def _is_auth_required_error(err_str: str) -> bool:
+    norm = _normalize_yt_error(err_str)
+    return _is_age_restricted_error(err_str) or any(
+        tok in norm
+        for tok in (
+            "sign in to confirm",
+            "not a bot",
+            "login details are needed",
+            "use --cookies",
+            "cookies-from-browser",
+            "members-only",
+            "private video",
+        )
+    )
+
+
+def _apply_common_ydl_opts(opts: Dict[str, Any], use_cookies: bool = False) -> Dict[str, Any]:
+    """Aplica opciones comunes seguras de red, JS runtime, SSL, FFmpeg y cookies a yt-dlp."""
+    opts["js_runtimes"] = get_js_runtimes_config()
+
+    # En Windows o entornos con proxy/antivirus (SSL_CERT_FILE), usar almacén del sistema en lugar de solo certifi
+    if sys.platform == "win32" or os.environ.get("SSL_CERT_FILE") or os.environ.get("REQUESTS_CA_BUNDLE"):
+        opts["compat_opts"] = {"no-certifi"}
+
+    ffmpeg_dir = get_ffmpeg_directory()
+    if ffmpeg_dir:
+        opts["ffmpeg_location"] = ffmpeg_dir
+
+    if use_cookies:
+        cookie_file = find_cookie_file()
+        if cookie_file:
+            opts["cookiefile"] = str(cookie_file)
+
+    return opts
+
+
 def check_and_ensure_dependencies() -> bool:
-    """Verifica si yt_dlp, ffmpeg y mutagen están disponibles en el entorno."""
-    # Añadir rutas de Scripts de Python y WinGet al PATH en Windows si no están
-    if sys.platform == "win32":
-        extra_paths = [
-            Path(os.environ.get("APPDATA", "")) / "Python" / f"Python{sys.version_info.major}{sys.version_info.minor}" / "Scripts",
-            Path(os.environ.get("LOCALAPPDATA", "")) / "Microsoft" / "WinGet" / "Links",
-            Path(os.environ.get("PROGRAMFILES", "")) / "ffmpeg" / "bin",
-            Path(os.environ.get("USERPROFILE", "")) / "AppData" / "Local" / "ffmpeg" / "bin",
-        ]
-        for p in extra_paths:
-            if p.exists() and str(p) not in os.environ.get("PATH", ""):
-                os.environ["PATH"] = str(p) + os.pathsep + os.environ.get("PATH", "")
+    """Verifica si yt_dlp, yt_dlp_ejs, ffmpeg, runtime JS y mutagen están disponibles en el entorno."""
+    _ensure_windows_tool_paths()
 
     # Verificar si yt_dlp se puede importar
     try:
-        import yt_dlp
+        import yt_dlp  # noqa: F401
     except ImportError:
         print("❌ Error: La librería 'yt-dlp' no está instalada en el entorno de Python.")
-        print("   Instálala con: pip install yt-dlp")
+        print('   Instálala con: pip install -U "yt-dlp[default]"')
         return False
+
+    # Verificar yt_dlp_ejs (solucionador de retos JS requerido por YouTube en yt-dlp moderno)
+    ejs_ok = True
+    try:
+        import yt_dlp_ejs  # noqa: F401
+    except ImportError:
+        ejs_ok = False
+        print("❌ Error: Falta la dependencia 'yt-dlp-ejs' requerida por YouTube para resolver formatos.")
+        print('   Instálala con: pip install -U "yt-dlp[default]"')
+
+    # Verificar si existe al menos un runtime JS (node, deno, bun o quickjs)
+    has_js_runtime = any(shutil.which(rt) for rt in ("deno", "node", "bun", "quickjs"))
+    if not has_js_runtime:
+        print("⚠️ Advertencia: No se detectó Node.js ni Deno en el PATH.")
+        print("   Algunos formatos de YouTube requieren Node.js (https://nodejs.org) o Deno.")
 
     # Verificar mutagen para carátulas y metadatos avanzados
     try:
-        import mutagen
+        import mutagen  # noqa: F401
     except ImportError:
         print("⚠️ Advertencia: 'mutagen' no está instalado. Es recomendado para incrustar carátulas.")
         print("   Instálalo con: pip install mutagen")
@@ -498,7 +599,7 @@ def check_and_ensure_dependencies() -> bool:
     if ffmpeg_dir:
         if ffmpeg_dir not in os.environ.get("PATH", ""):
             os.environ["PATH"] = ffmpeg_dir + os.pathsep + os.environ.get("PATH", "")
-        return True
+        return ejs_ok
 
     print("⚠️ Advertencia: 'ffmpeg' no se encontró en el PATH del sistema.")
     print("   La conversión y etiquetado de audio requieren FFmpeg.")
@@ -521,6 +622,11 @@ def resolve_clean_audio_alternative(url_or_query: str) -> Optional[Dict[str, Any
     import json
     import yt_dlp
 
+    original_id = None
+    id_match = re.search(r"(?:v=|youtu\.be/|/shorts/)([0-9A-Za-z_-]{11})", url_or_query)
+    if id_match:
+        original_id = id_match.group(1)
+
     title = None
     if "youtube.com" in url_or_query or "youtu.be" in url_or_query:
         try:
@@ -536,14 +642,11 @@ def resolve_clean_audio_alternative(url_or_query: str) -> Optional[Dict[str, Any
         title = url_or_query.replace("https://music.youtube.com/watch?v=", "").replace("https://www.youtube.com/watch?v=", "")
 
     search_query = f"ytsearch5:{title} audio"
-    ydl_opts = {
+    ydl_opts = _apply_common_ydl_opts({
         "extract_flat": True,
         "quiet": True,
         "no_warnings": True,
-    }
-    ffmpeg_dir = get_ffmpeg_directory()
-    if ffmpeg_dir:
-        ydl_opts["ffmpeg_location"] = ffmpeg_dir
+    })
 
     try:
         with yt_dlp.YoutubeDL(ydl_opts) as ydl:
@@ -551,17 +654,15 @@ def resolve_clean_audio_alternative(url_or_query: str) -> Optional[Dict[str, Any
             entries = search_res.get("entries", []) if search_res else []
             for entry in entries:
                 vid = entry.get("id")
-                if not vid:
+                if not vid or (original_id and vid == original_id):
                     continue
                 try:
-                    test_opts = {
+                    test_opts = _apply_common_ydl_opts({
                         "format": "bestaudio/best",
                         "skip_download": True,
                         "quiet": True,
                         "no_warnings": True,
-                    }
-                    if ffmpeg_dir:
-                        test_opts["ffmpeg_location"] = ffmpeg_dir
+                    })
                     with yt_dlp.YoutubeDL(test_opts) as test_ydl:
                         track_info = test_ydl.extract_info(f"https://www.youtube.com/watch?v={vid}", download=False)
                         if track_info and (track_info.get("formats") or track_info.get("url")):
@@ -684,6 +785,7 @@ class MusicDownloader:
         self.current_item_index: int = 1
         self.total_playlist_items: int = 1
         self.current_song_title: str = ""
+        self._last_output_filepath: Optional[Path] = None
 
     def _emit_event(self, event: ProgressEvent):
         """Emite un evento de progreso al callback configurado si existe."""
@@ -693,12 +795,10 @@ class MusicDownloader:
             except Exception as e:
                 print(f"[Callback Error]: {e}", file=sys.stderr)
 
-    def extract_info(self, url_or_search: str, use_cookies: bool = False) -> Dict[str, Any]:
+    def _extract_info_with_cookie_state(self, url_or_search: str, use_cookies: bool = False) -> tuple[Dict[str, Any], bool]:
         """
-        Extrae información y metadatos de un video, búsqueda o playlist
-        sin descargar los archivos.
-        Por defecto NO usa cookies para evitar que YouTube desactive los clientes
-        móviles (android/ios) y exija tokens PO / SABR en clientes web.
+        Extrae información y metadatos junto con un indicador booleano de si fue necesario
+        utilizar cookies de sesión para completar la extracción.
         """
         import yt_dlp
 
@@ -706,34 +806,13 @@ class MusicDownloader:
         if not (query.startswith("http://") or query.startswith("https://") or query.startswith("ytsearch")):
             query = f"ytsearch1:{query}"
 
-        def _get_opts(with_cookies: bool):
-            opts = {
+        def _get_opts(with_cookies: bool) -> Dict[str, Any]:
+            return _apply_common_ydl_opts({
                 "extract_flat": "in_playlist",
                 "skip_download": True,
                 "quiet": True,
                 "no_warnings": True,
-                "js_runtimes": {"node": {}},
-            }
-            if with_cookies:
-                cookie_candidates = [
-                    _current_dir / "cookies.txt",
-                    _current_dir.parent / "cookies.txt",
-                    Path.cwd() / "cookies.txt",
-                ]
-                for c_file in cookie_candidates:
-                    if c_file.is_file() and c_file.stat().st_size > 50:
-                        opts["cookiefile"] = str(c_file.resolve())
-                        break
-            else:
-                opts["extractor_args"] = {
-                    "youtube": {
-                        "player_client": ["android", "web", "mweb", "ios"],
-                    }
-                }
-            ffmpeg_dir = get_ffmpeg_directory()
-            if ffmpeg_dir:
-                opts["ffmpeg_location"] = ffmpeg_dir
-            return opts
+            }, use_cookies=with_cookies)
 
         def _execute(opts_dict: Dict[str, Any]) -> Dict[str, Any]:
             with yt_dlp.YoutubeDL(opts_dict) as ydl:
@@ -749,31 +828,44 @@ class MusicDownloader:
                 return res
 
         try:
-            return _execute(_get_opts(with_cookies=use_cookies))
+            return _execute(_get_opts(with_cookies=use_cookies)), (use_cookies and find_cookie_file() is not None)
         except Exception as e:
             err_str = str(e)
+            norm_err = _normalize_yt_error(err_str)
 
             # Si se usaron cookies y falló por formato no disponible o recarga, reintentar SIN cookies
-            if use_cookies and ("Requested format is not available" in err_str or "page needs to be reloaded" in err_str):
+            if use_cookies and ("requested format is not available" in norm_err or "page needs to be reloaded" in norm_err):
                 try:
-                    return _execute(_get_opts(with_cookies=False))
+                    return _execute(_get_opts(with_cookies=False)), False
                 except Exception:
                     pass
 
-            # Si NO se usaron cookies y falló por restricción de edad, reintentar CON cookies
-            if not use_cookies and ("Sign in to confirm your age" in err_str or "inappropriate for some users" in err_str):
-                try:
-                    return _execute(_get_opts(with_cookies=True))
-                except Exception:
-                    pass
+            # Si NO se usaron cookies y YouTube pide autenticación, edad o cookies, reintentar CON cookies si existen
+            if not use_cookies and (_is_auth_required_error(err_str) or "requested format is not available" in norm_err):
+                if find_cookie_file() is not None:
+                    try:
+                        return _execute(_get_opts(with_cookies=True)), True
+                    except Exception as cookie_exc:
+                        err_str = str(cookie_exc)
+                        e = cookie_exc
 
-            # Si falló por restricción de edad o formato y no se pudo resolver, buscar alternativa limpia
-            if "Sign in to confirm your age" in err_str or "inappropriate for some users" in err_str or "Requested format is not available" in err_str:
+            # Solo buscar alternativa limpia si es restricción de edad (evitar suplantar videos ante bloqueo de bot)
+            if _is_age_restricted_error(err_str):
                 alt_info = resolve_clean_audio_alternative(query)
                 if alt_info:
-                    return alt_info
+                    return alt_info, False
 
             raise e
+
+    def extract_info(self, url_or_search: str, use_cookies: bool = False) -> Dict[str, Any]:
+        """
+        Extrae información y metadatos de un video, búsqueda o playlist
+        sin descargar los archivos.
+        Por defecto intenta primero sin cookies para usar los clientes predeterminados de yt-dlp
+        y recurre a cookies.txt si YouTube solicita sesión o verificación.
+        """
+        info, _ = self._extract_info_with_cookie_state(url_or_search, use_cookies=use_cookies)
+        return info
 
     def _calc_overall_percent(self, current_item_percent: float) -> float:
         """Calcula el porcentaje global ponderado en base al elemento actual y el total."""
@@ -806,6 +898,9 @@ class MusicDownloader:
                 detail=f"Comprimiendo y convirtiendo audio a {fmt_u} ({quality_str})...",
             ))
         elif step_name == "END_CONVERSION":
+            fp = info.get("filepath")
+            if fp:
+                self._last_output_filepath = Path(fp)
             self._emit_event(ProgressEvent(
                 status="conversion_completed",
                 song_title=self.current_song_title,
@@ -834,6 +929,9 @@ class MusicDownloader:
                 detail="Incrustando carátula HD y etiquetas de metadatos...",
             ))
         elif step_name == "END_TAGGING":
+            fp = info.get("filepath")
+            if fp:
+                self._last_output_filepath = Path(fp)
             self._emit_event(ProgressEvent(
                 status="tagging_completed",
                 song_title=self.current_song_title,
@@ -968,7 +1066,7 @@ class MusicDownloader:
             "outtmpl": output_template,
             "postprocessors": postprocessors,
             "progress_hooks": [self._on_yt_progress],
-            "ignoreerrors": True,
+            "ignoreerrors": False,
             "nooverwrites": True,
             "restrictfilenames": False,
             "windowsfilenames": True,
@@ -978,33 +1076,25 @@ class MusicDownloader:
             "quiet": True,
             "no_warnings": True,
             "noprogress": True,
-            "js_runtimes": {"node": {}},
         }
 
-        # Solo adjuntar cookies si se solicita explícitamente (ej: contenido con restricción de edad)
-        if use_cookies:
-            cookie_candidates = [
-                _current_dir / "cookies.txt",
-                _current_dir.parent / "cookies.txt",
-                Path.cwd() / "cookies.txt",
-            ]
-            for c_file in cookie_candidates:
-                if c_file.is_file() and c_file.stat().st_size > 50:
-                    ydl_opts["cookiefile"] = str(c_file.resolve())
-                    break
-        else:
-            ydl_opts["extractor_args"] = {
-                "youtube": {
-                    "player_client": ["android", "web", "mweb", "ios"],
-                }
-            }
+        return _apply_common_ydl_opts(ydl_opts, use_cookies=use_cookies)
 
-        # Especificar ubicación exacta de FFmpeg para que yt-dlp nunca falle
-        ffmpeg_dir = get_ffmpeg_directory()
-        if ffmpeg_dir:
-            ydl_opts["ffmpeg_location"] = ffmpeg_dir
-
-        return ydl_opts
+    def _format_download_error(self, exc: Exception) -> str:
+        """Devuelve un mensaje de error claro y accionable cuando YouTube bloquea o falla."""
+        err_str = str(exc)
+        norm = _normalize_yt_error(err_str)
+        if "sign in to confirm" in norm or "not a bot" in norm:
+            if find_cookie_file() is None:
+                return (
+                    "YouTube solicitó verificación de sesión ('Sign in to confirm you're not a bot'). "
+                    "Inicia sesión en YouTube en el navegador con la extensión CrisDescarga para sincronizar tus cookies."
+                )
+            return (
+                "YouTube rechazó la descarga solicitando verificación de sesión/cookies. "
+                "Asegúrate de tener sesión iniciada en YouTube en tu navegador y recarga la página."
+            )
+        return err_str
 
     def download(
         self,
@@ -1034,27 +1124,13 @@ class MusicDownloader:
             audio_quality=q_val,
             detail="Consultando información de audio y metadatos...",
         ))
-        
+
         try:
-            info = self.extract_info(query, use_cookies=False)
+            info, used_cookies = self._extract_info_with_cookie_state(query, use_cookies=False)
         except Exception as e:
-            err_str = str(e)
-            alt_info = None
-            if "Sign in to confirm your age" in err_str or "inappropriate for some users" in err_str:
-                try:
-                    info = self.extract_info(query, use_cookies=True)
-                except Exception:
-                    alt_info = resolve_clean_audio_alternative(query)
-            elif "Requested format is not available" in err_str:
-                alt_info = resolve_clean_audio_alternative(query)
-            
-            if 'info' not in locals() or not info:
-                if alt_info:
-                    info = alt_info
-                else:
-                    err_msg = f"Error al obtener información de la URL/Búsqueda: {e}"
-                    self._emit_event(ProgressEvent(status="error", error_message=err_msg, audio_format=fmt_u, audio_quality=q_val))
-                    return {"success": False, "error": err_msg, "downloaded": [], "failed": []}
+            err_msg = f"Error al obtener información de la URL/Búsqueda: {self._format_download_error(e)}"
+            self._emit_event(ProgressEvent(status="error", error_message=err_msg, audio_format=fmt_u, audio_quality=q_val))
+            return {"success": False, "error": err_msg, "downloaded": [], "failed": []}
 
         if not info:
             err_msg = "No se encontró ningún video o contenido disponible."
@@ -1072,8 +1148,13 @@ class MusicDownloader:
             selected_set = set(selected_indices)
             entries = [e for idx, e in enumerate(entries, start=1) if idx in selected_set]
 
-        self.total_playlist_items = len(entries) if entries else 1
-        
+        if not entries:
+            err_msg = "No se encontraron pistas válidas para descargar."
+            self._emit_event(ProgressEvent(status="error", error_message=err_msg, audio_format=fmt_u, audio_quality=q_val))
+            return {"success": False, "error": err_msg, "downloaded": [], "failed": []}
+
+        self.total_playlist_items = len(entries)
+
         if is_playlist:
             self.current_playlist_title = info.get("title") or "Playlist"
         else:
@@ -1094,20 +1175,30 @@ class MusicDownloader:
             detail=str(target_dir),
         ))
 
-        ydl_opts = self._build_ydl_options(target_dir, use_cookies=False)
-
         downloaded_items: List[str] = []
         failed_items: List[str] = []
+        last_error_message: Optional[str] = None
+        was_cancelled = False
 
-        # 4. Iniciar la descarga y conversión con yt_dlp
-        with yt_dlp.YoutubeDL(ydl_opts) as ydl:
-            self._setup_postprocessor_hooks(ydl)
+        # 4. Iniciar la descarga y conversión con yt_dlp (reutilizando instancias según uso de cookies)
+        ydl_instances: Dict[bool, Any] = {}
 
+        def _get_ydl(with_cookies: bool):
+            if with_cookies not in ydl_instances:
+                opts = self._build_ydl_options(target_dir, use_cookies=with_cookies)
+                inst = yt_dlp.YoutubeDL(opts)
+                self._setup_postprocessor_hooks(inst)
+                ydl_instances[with_cookies] = inst
+            return ydl_instances[with_cookies]
+
+        try:
             for idx, entry in enumerate(entries, start=1):
                 if cancel_check and cancel_check():
+                    was_cancelled = True
+                    last_error_message = "Descarga cancelada por el usuario."
                     self._emit_event(ProgressEvent(
                         status="error",
-                        error_message="Descarga cancelada por el usuario.",
+                        error_message=last_error_message,
                         current_item=idx,
                         total_items=self.total_playlist_items,
                         audio_format=fmt_u,
@@ -1116,9 +1207,10 @@ class MusicDownloader:
                     break
 
                 self.current_item_index = idx
+                self._last_output_filepath = None
                 raw_title = entry.get("title", f"Pista {idx}")
                 self.current_song_title = clean_song_title(raw_title) if active_config.clean_filenames else raw_title
-                
+
                 self._emit_event(ProgressEvent(
                     status="starting",
                     song_title=self.current_song_title,
@@ -1133,22 +1225,58 @@ class MusicDownloader:
                 entry_url = entry.get("webpage_url") or entry.get("url") or (f"https://www.youtube.com/watch?v={entry.get('id')}" if entry.get('id') else query)
 
                 try:
-                    ret_code = ydl.download([entry_url])
+                    try:
+                        ret_code = _get_ydl(used_cookies).download([entry_url])
+                    except Exception as first_ex:
+                        first_err_str = str(first_ex)
+                        first_norm = _normalize_yt_error(first_err_str)
+                        retried_ok = False
+
+                        # Si falló sin cookies y existe cookies.txt, reintentar con cookies
+                        if not used_cookies and (_is_auth_required_error(first_err_str) or "requested format is not available" in first_norm) and find_cookie_file() is not None:
+                            try:
+                                ret_code = _get_ydl(True).download([entry_url])
+                                retried_ok = True
+                            except Exception as cookie_ex:
+                                first_ex = cookie_ex
+                                first_err_str = str(cookie_ex)
+                        # Si falló con cookies por formato/recarga, probar sin cookies
+                        elif used_cookies and ("requested format is not available" in first_norm or "page needs to be reloaded" in first_norm):
+                            try:
+                                ret_code = _get_ydl(False).download([entry_url])
+                                retried_ok = True
+                            except Exception as nocookie_ex:
+                                first_ex = nocookie_ex
+                                first_err_str = str(nocookie_ex)
+
+                        # Si sigue fallando exclusivamente por restricción de edad, buscar audio oficial limpio
+                        if not retried_ok and _is_age_restricted_error(first_err_str):
+                            alt_info = resolve_clean_audio_alternative(entry_url)
+                            alt_url = alt_info.get("webpage_url") or alt_info.get("url") if alt_info else None
+                            if alt_url:
+                                ret_code = _get_ydl(False).download([alt_url])
+                                retried_ok = True
+
+                        if not retried_ok:
+                            raise first_ex
+
                     if ret_code == 0:
                         downloaded_items.append(self.current_song_title)
-                        
-                        # Buscar el archivo generado en target_dir
-                        matched_file = None
+
+                        # Buscar el archivo generado en target_dir (priorizando filepath capturado por el postprocesador)
+                        matched_file = self._last_output_filepath if (self._last_output_filepath and self._last_output_filepath.is_file()) else None
                         file_size_mb = 0.0
-                        for cand in target_dir.glob("*.*"):
-                            if cand.is_file() and cand.suffix.lower() in [".mp3", ".m4a", ".flac", ".wav", ".opus"]:
-                                if (self.current_song_title.lower() in cand.name.lower()) or (raw_title.lower() in cand.name.lower()):
-                                    matched_file = cand
-                                    try:
-                                        file_size_mb = round(cand.stat().st_size / (1024 * 1024), 2)
-                                    except Exception:
-                                        pass
-                                    break
+                        if not matched_file:
+                            for cand in target_dir.glob("*.*"):
+                                if cand.is_file() and cand.suffix.lower() in [".mp3", ".m4a", ".flac", ".wav", ".opus"]:
+                                    if (self.current_song_title.lower() in cand.name.lower()) or (raw_title.lower() in cand.name.lower()):
+                                        matched_file = cand
+                                        break
+                        if matched_file:
+                            try:
+                                file_size_mb = round(matched_file.stat().st_size / (1024 * 1024), 2)
+                            except Exception:
+                                pass
 
                         # Incrustar letra en el archivo de audio si está habilitado
                         if active_config.embed_lyrics and matched_file:
@@ -1183,36 +1311,64 @@ class MusicDownloader:
                         ))
                     else:
                         failed_items.append(self.current_song_title)
+                        last_error_message = f"yt-dlp finalizó con código de error ({ret_code})."
+                        self._emit_event(ProgressEvent(
+                            status="error",
+                            song_title=self.current_song_title,
+                            error_message=last_error_message,
+                            current_item=self.current_item_index,
+                            total_items=self.total_playlist_items,
+                            audio_format=fmt_u,
+                            audio_quality=q_val,
+                        ))
                 except Exception as ex:
                     failed_items.append(self.current_song_title)
+                    last_error_message = self._format_download_error(ex)
                     self._emit_event(ProgressEvent(
                         status="error",
                         song_title=self.current_song_title,
-                        error_message=str(ex),
+                        error_message=last_error_message,
                         current_item=self.current_item_index,
                         total_items=self.total_playlist_items,
                         audio_format=fmt_u,
                         audio_quality=q_val,
                     ))
+        finally:
+            for inst in ydl_instances.values():
+                try:
+                    inst.close()
+                except Exception:
+                    pass
 
-        success = len(downloaded_items) > 0 or (len(failed_items) == 0 and len(entries) == 0)
+        success = len(downloaded_items) > 0 and not was_cancelled
 
-        # Emitir evento final de sesión completada
-        self._emit_event(ProgressEvent(
-            status="finished",
-            song_title=f"{len(downloaded_items)}/{self.total_playlist_items} canciones descargadas",
-            percent=100.0,
-            percent_str="100%",
-            current_item=len(downloaded_items),
-            total_items=self.total_playlist_items,
-            overall_percent=100.0,
-            audio_format=fmt_u,
-            audio_quality=q_val,
-            detail=str(target_dir),
-        ))
+        if success:
+            self._emit_event(ProgressEvent(
+                status="finished",
+                song_title=f"{len(downloaded_items)}/{self.total_playlist_items} canciones descargadas",
+                percent=100.0,
+                percent_str="100%",
+                current_item=len(downloaded_items),
+                total_items=self.total_playlist_items,
+                overall_percent=100.0,
+                audio_format=fmt_u,
+                audio_quality=q_val,
+                detail=str(target_dir),
+            ))
+        elif not was_cancelled and not failed_items:
+            self._emit_event(ProgressEvent(
+                status="error",
+                song_title=self.current_song_title or "Error de descarga",
+                error_message=last_error_message or "No se pudo descargar ninguna pista.",
+                current_item=self.current_item_index,
+                total_items=self.total_playlist_items,
+                audio_format=fmt_u,
+                audio_quality=q_val,
+            ))
 
         return {
             "success": success,
+            "error": None if success else last_error_message,
             "target_dir": str(target_dir),
             "playlist_title": self.current_playlist_title,
             "total_items": self.total_playlist_items,

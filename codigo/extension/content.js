@@ -2,6 +2,8 @@
 (function () {
   let floatingBtn = null;
   let toastEl = null;
+  let toastTimer = null;
+  let statusPollTimer = null;
 
   function getCleanTrackUrl() {
     try {
@@ -52,12 +54,51 @@
       toastEl.className = "crisdescarga-toast";
       document.body.appendChild(toastEl);
     }
+    if (toastTimer) clearTimeout(toastTimer);
     toastEl.textContent = message;
     toastEl.className = `crisdescarga-toast show ${type}`;
 
-    setTimeout(() => {
+    toastTimer = setTimeout(() => {
       if (toastEl) toastEl.classList.remove("show");
-    }, 4500);
+    }, 5500);
+  }
+
+  function monitorDownloadProgress(trackTitle) {
+    if (statusPollTimer) {
+      clearInterval(statusPollTimer);
+      statusPollTimer = null;
+    }
+
+    let attempts = 0;
+    const maxAttempts = 40;
+    statusPollTimer = setInterval(() => {
+      attempts += 1;
+      if (attempts > maxAttempts || !chrome.runtime || !chrome.runtime.id) {
+        clearInterval(statusPollTimer);
+        statusPollTimer = null;
+        return;
+      }
+
+      try {
+        chrome.runtime.sendMessage({ action: "getStatus" }, (statusRes) => {
+          if (chrome.runtime.lastError || !statusRes || !statusRes.ok) return;
+
+          if (!statusRes.isDownloading) {
+            clearInterval(statusPollTimer);
+            statusPollTimer = null;
+            const evt = statusRes.lastEvent;
+            if (evt && evt.status === "error") {
+              showToast(evt.error_message || "Error al descargar la pista.", "error");
+            } else if (evt && evt.status === "completado") {
+              showToast(`Descarga completada: ${trackTitle}`, "success");
+            }
+          }
+        });
+      } catch (e) {
+        clearInterval(statusPollTimer);
+        statusPollTimer = null;
+      }
+    }, 1500);
   }
 
   function createFloatingButton() {
@@ -127,6 +168,7 @@
 
             if (response.success) {
               showToast(`Descargando en 320 kbps: ${title}`, "success");
+              monitorDownloadProgress(title);
             } else if (response.duplicate) {
               showToast(response.message, "warning");
             } else if (response.isOffline) {

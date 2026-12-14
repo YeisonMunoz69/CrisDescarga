@@ -11,8 +11,18 @@ echo.
 REM 1. Probar si el entorno virtual .venv existe y es FUNCIONAL en este equipo
 set "VENV_OK=0"
 if exist "%~dp0.venv\Scripts\python.exe" (
-    "%~dp0.venv\Scripts\python.exe" -c "import fastapi, yt_dlp, uvicorn" >nul 2>&1
-    if not errorlevel 1 set "VENV_OK=1"
+    "%~dp0.venv\Scripts\python.exe" -c "import fastapi, yt_dlp, yt_dlp_ejs, uvicorn, mutagen, requests" >nul 2>&1
+    if not errorlevel 1 (
+        set "VENV_OK=1"
+    ) else (
+        "%~dp0.venv\Scripts\python.exe" -c "import sys; sys.exit(0)" >nul 2>&1
+        if not errorlevel 1 if exist "%~dp0.venv\Scripts\pip.exe" (
+            echo [AVISO] Actualizando dependencias faltantes en .venv...
+            "%~dp0.venv\Scripts\pip.exe" install --upgrade -r "%~dp0codigo\requirements.txt"
+            "%~dp0.venv\Scripts\python.exe" -c "import fastapi, yt_dlp, yt_dlp_ejs, uvicorn, mutagen, requests" >nul 2>&1
+            if not errorlevel 1 set "VENV_OK=1"
+        )
+    )
 )
 
 if "%VENV_OK%"=="1" (
