@@ -1,266 +1,92 @@
-<div align="center">
-  <img src="codigo/static/favicon.svg" width="96" height="96" alt="CrisDescarga Studio Logo" />
-  <h1>CrisDescarga Studio</h1>
-  <p><strong>Estación local de descarga, compresión y masterización de audio digital en alta fidelidad</strong></p>
-  <p>
-    <img src="https://img.shields.io/badge/Python-3.10%2B-3776AB?style=flat-square&logo=python&logoColor=white" alt="Python 3.10+" />
-    <img src="https://img.shields.io/badge/FFmpeg-Audio_Engine-007808?style=flat-square&logo=ffmpeg&logoColor=white" alt="FFmpeg" />
-    <img src="https://img.shields.io/badge/Audio-MP3_320k_%7C_FLAC_%7C_M4A-E50914?style=flat-square" alt="Audio Quality" />
-    <img src="https://img.shields.io/badge/Sistemas-Windows_%7C_macOS_%7C_Linux-007ACC?style=flat-square" alt="Multiplataforma" />
-    <img src="https://img.shields.io/badge/Brave-Auto--Detect-FB542B?style=flat-square&logo=brave&logoColor=white" alt="Brave Browser" />
-  </p>
-</div>
+<p align="right"><strong>English</strong> · <a href="README.es.md" lang="es">Español</a></p>
 
-```text
-━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
-  ▄███████████▄    CRISDESCARGA STUDIO v2.1.0   ● EN FUTURA EJECUCIÓN 
-  █████░▀██████    ────────────────────────────────────────────────────────
-  █████░░░▀████    Servidor Local:   http://127.0.0.1:8000
-  █████░░░▄████    Carpeta Música:   ./Musica
-  █████░▄██████    Motor de Audio:   yt-dlp + FFmpeg Studio (320 kbps / FLAC)
-  █████████████    Extensión Web:    Integración 1-Clic (Brave / Multiplataforma)
-  ─▀▀▀▀▀▀▀▀▀▀▀─    Estado Sistema:   [ SERVICIO ACTIVO • ESCUCHARÁ TUS PETICIONES ]
-━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+<p align="center"><img src="codigo/static/favicon.svg" width="134" alt="The red cloud and download arrow from CrisDescarga"></p>
+<h1 align="center">CrisDescarga Studio</h1>
+<p align="center">From a playlist to your music library on Windows</p>
+<p align="center"><strong>Python · FastAPI · JavaScript · yt-dlp · FFmpeg</strong></p>
+
+The **TRAP** playlist has 66 tracks. In the screenshot, **50 are selected**. You can go through the list, uncheck songs you already have and choose where to save the rest before starting the download.
+
+[![The web interface shows 50 of 66 tracks selected in the TRAP playlist.](docs/screenshots/windows/03-interfaz-web.png)](docs/screenshots/windows/03-interfaz-web.png)
+
+CrisDescarga opens in your browser and processes audio on your computer. You can also search for a song by name or paste a link to a single track. Looking up and downloading tracks requires an internet connection. Once the files are in `Musica`, you can listen offline.
+
+## Getting started on Windows
+
+You'll need Python, FFmpeg and a browser. The setup script offers Python 3.12. The interface was also tested with Python 3.13. Put `ffmpeg.exe` and `ffprobe.exe` on your `PATH` or in a `bin` folder at the root of the project. Some sources also require Node.js or Deno.
+
+If the launcher detects Brave, it tries to open it with the [bundled extension](codigo/extension/). The extension can read Google and YouTube cookies. To run the app without loading it, use the manual instructions below the screenshot.
+
+1. In a fresh copy of the project, run [Configurar-Equipo-Nuevo.bat](Configurar-Equipo-Nuevo.bat). It can install Python and **replaces the `.venv` environment** when setting up dependencies.
+2. Run [Cris-Descarga.bat](Cris-Descarga.bat) and keep the console open while you use the app. Start here on subsequent visits.
+3. If the browser doesn't open, copy the address next to **Servidor Local**. The screenshot shows `http://127.0.0.1:8000`. If that port is busy, the launcher tries the next ports through 8009.
+
+[![The Windows console displays the local server address, music folder and service status.](docs/screenshots/windows/01-consola-banner.png)](docs/screenshots/windows/01-consola-banner.png)
+
+<details>
+<summary><strong>Start the server manually in PowerShell without loading the extension</strong></summary>
+
+From the root of a fresh copy, create the environment and install the [dependencies](codigo/requirements.txt).
+
+```powershell
+python -m venv .venv
+.\.venv\Scripts\python.exe -m pip install -r .\codigo\requirements.txt
 ```
 
-> **Descargador y conversor de audio de alta fidelidad para YouTube y YouTube Music.**\
-> Diseñado para ejecutarse localmente, con interfaz web dedicada, terminal estilo Linux, extensión de navegador en 1-clic y portabilidad total (Windows, macOS y memorias USB).
+For each session, run the command below and open `http://127.0.0.1:8000` in your browser. If the port is busy, replace `8000` with a free port in both places. Press `Ctrl+C` in the console to stop the server.
 
----
-
-## Guía de Inicio Rápido (Equipo recién clonado)
-
-Si acabas de clonar este repositorio en un equipo nuevo o formateado, sigue estos pasos para iniciar el entorno en segundos:
-
-### Prerrequisitos del Sistema
-
-- **Windows:** Python 3.10 o superior ([python.org](https://www.python.org/downloads/)). Al instalar, marcar la casilla **`"Add python.exe to PATH"`**.
-
-- **macOS:** Se recomienda instalar Python 3 y FFmpeg mediante Homebrew en una sola orden:
-  ```bash
-  brew install python ffmpeg
-  ```
-
-- **Linux (Debian / Ubuntu / Mint):** Instalar el intérprete, el gestor de entornos y el códec FFmpeg:
-
-  ```bash
-  sudo apt update && sudo apt install -y python3 python3-venv ffmpeg
-  ```
-
-  *(En Fedora:* *`sudo dnf install -y python3 ffmpeg`* *| En Arch:* *`sudo pacman -S python ffmpeg`)*
-
-- *(Opcional pero recomendado en todos los sistemas)*: **Brave Browser**. Si Brave está instalado, el sistema lo detecta automáticamente en Windows, macOS o Linux y lo abre con la extensión cargada en un perfil aislado. Si no está disponible, abrirá el navegador predeterminado del sistema operativo (Chrome, Edge, Firefox, Safari, etc.).
-
----
-
-### Opción A: Inicio en 1 Clic en Windows
-
-No requiere instalar librerías manualmente ni configurar terminales. Los scripts de arranque automatizan todo el proceso:
-
-1. **Clonar o descargar el repositorio:**
-   ```bash
-   git clone https://github.com/TU_USUARIO/CrisDescarga.git
-   cd CrisDescarga
-   ```
-2. **Ejecutar cualquiera de los siguientes lanzadores:**
-   - **`Cris-Descarga.exe`** (Lanzador compilado con icono de aplicación)
-   - **`Cris-Descarga.bat`** (Script por lotes directo)
-   - **`Iniciar-Aplicacion-web.bat`** (Lanzador con consola visible)
-3. El asistente verifica o crea el entorno `.venv`, instala las librerías necesarias, muestra el banner ASCII y abre el navegador en `http://127.0.0.1:8000`.
-
----
-
-### Opción B: Inicio en 1 Clic en macOS y Linux (`iniciar.sh`)
-
-El repositorio incluye un script en Bash que replica la experiencia automática de Windows para entornos Unix:
-
-1. **Clonar o descargar el repositorio:**
-   ```bash
-   git clone https://github.com/YeisonMunoz69/CrisDescarga.git
-   cd CrisDescarga
-   ```
-2. **Dar permisos de ejecución y ejecutar:**
-   ```bash
-   chmod +x iniciar.sh
-   ./iniciar.sh
-   ```
-3. El script comprueba la presencia de `python3` y `ffmpeg`, crea el entorno `.venv` si no existe, instala las dependencias de `requirements.txt` silenciosamente, lanza el servidor local y abre Brave o el navegador predeterminado.
-
----
-
-### Opción C: Inicio Manual por Terminal (Desarrolladores / Multiplataforma)
-
-Para desplegar y controlar el servicio paso a paso mediante consola:
-
-```bash
-# 1. Acceder al directorio del proyecto
-cd CrisDescarga
-
-# 2. Crear el entorno virtual
-python3 -m venv .venv
-
-# 3. Activar el entorno virtual
-# En Windows (PowerShell / CMD):
-.venv\Scripts\activate
-# En Linux / macOS:
-source .venv/bin/activate
-
-# 4. Instalar dependencias
-pip install -r codigo/requirements.txt
-
-# 5. Iniciar el servidor local
-python codigo/server.py
-
-# (Alternativa) Modo consola interactivo puro sin servidor web:
-python codigo/music_downloader.py
+```powershell
+.\.venv\Scripts\python.exe -m uvicorn server:app --app-dir .\codigo --host 127.0.0.1 --port 8000
 ```
 
----
+</details>
 
-### Integración de la Extensión Web 1-Clic (YouTube y YouTube Music)
+## Choosing tracks and following progress
 
-Permite enviar canciones a descargar directamente mientras navegas sin copiar y pegar enlaces manualmente:
+Select **Analizar** to see the title and available tracks. For a playlist, every track starts out checked. The app remembers your selection as you move between pages. In this example, unchecking 16 tracks changed the button to **Descargar Selección (50)**.
 
-1. Abre un navegador basado en Chromium (**Brave**, **Google Chrome**, **Microsoft Edge**, **Opera**).
-2. Ingresa al gestor de extensiones según tu navegador:
-   - Brave: `brave://extensions/`
-   - Chrome: `chrome://extensions/`
-   - Edge: `edge://extensions/`
-3. Activa la casilla **"Modo de desarrollador"** (*Developer mode*) en la esquina superior derecha.
-4. Haz clic en **"Cargar descomprimida"** (*Load unpacked*).
-5. Selecciona la carpeta **`codigo/extension`** dentro del proyecto (también puedes ejecutar `instalar_extension.bat` para abrir la ubicación automáticamente).
-6. Al reproducir cualquier canción en YouTube o YouTube Music, se mostrará el botón flotante **"Descargar Pista"** para guardar el audio en máxima fidelidad sin interrumpir la reproducción.
+With **Detectar duplicados en Música** enabled, the app compares track titles with filenames in your library. Two recordings can share a title. If you're unsure, select **Cancelar** and check the path shown in the warning before proceeding.
 
----
+[![The console processes the first two of 50 tracks and reports MP3 conversion, cover art and the lyrics lookup.](docs/screenshots/windows/02-consola-progreso.png)](docs/screenshots/windows/02-consola-progreso.png)
 
-### Ubicación de los Archivos Descargados
+For the first track, **Sin letra disponible** (lyrics unavailable) is followed by **Completado** (complete). The file was saved with its cover art and tags. If the app can't find lyrics, it moves on to the next track.
 
-Todos los archivos de audio procesados se guardan de forma predeterminada en:
+The example uses MP3 at 320 kbps. You can also save as M4A, FLAC, WAV or Opus. Converting to FLAC or WAV can't restore detail lost when the source was compressed.
 
-```text
-CrisDescarga/Musica/
-```
+## Finding your files
 
-Si se descarga una lista de reproducción (playlist), se genera automáticamente una subcarpeta con el nombre del álbum o lista para mantener la biblioteca organizada.
+**Biblioteca** lists each file by name, folder and size. Select **Abrir Carpeta** to open File Explorer and play a track in your usual player.
 
----
+[![Windows File Explorer shows album covers in the Musica folder alongside an open media player.](docs/screenshots/windows/05-carpeta-musica.png)](docs/screenshots/windows/05-carpeta-musica.png)
 
-## Manifiesto y Visión: El "Por qué" de este proyecto
+Playlist folders can sit alongside individual songs. Choose where each selection goes under **Carpeta de Destino**.
 
-En la actualidad, el modelo de distribución de música se ha consolidado casi exclusivamente en torno a plataformas de suscripción mensual (Spotify, Apple Music, YouTube Music). Si bien ofrecen acceso a catálogos extensos, este modelo presenta limitaciones fundamentales:
+| Option | Example destination |
+| --- | --- |
+| Automático, for a playlist named TRAP | `Musica\TRAP\` |
+| Raíz de Música, the main music folder | `Musica\` |
+| Subcarpeta personalizada, with Ensayos as its name | `Musica\Ensayos\` |
 
-- **Pérdida de propiedad:** El usuario no posee la música; arrienda el derecho a escucharla mientras pague mes a mes. Al suspender la suscripción, la biblioteca se vuelve inaccesible.
-- **Dependencia de conectividad:** En zonas rurales, vuelos, carreteras sin cobertura, sótanos de entrenamiento o para evitar el consumo de datos móviles, el acceso queda condicionado a descargas dentro de formatos propietarios cifrados que no pueden transferirse.
-- **Inestabilidad del catálogo:** Canciones, remezclas, versiones acústicas, directos o colaboraciones son retirados con frecuencia por vencimiento de licencias discográficas o disputas de derechos, desapareciendo sin aviso de las listas del usuario.
-- **Riesgos de convertidores en línea:** Los sitios web convencionales de conversión a MP3 suelen estar plagados de publicidad invasiva, redirecciones maliciosas y software potencialmente dañino, además de aplicar compresiones deficientes (96 o 128 kbps) que degradan notoriamente la respuesta en frecuencia del audio.
+## Sending a track from the browser
 
-### La alternativa: Soberanía de datos y calidad de estudio
+If you're already listening to a track on YouTube or YouTube Music, the extension can send it to the local server from the current tab. The green outlines in the screenshot mark the extension panel and the button next to the video.
 
-**CrisDescarga** plantea una solución orientada al control local del usuario:
+[![On Windows, the extension recognizes the current YouTube track and offers to send it to CrisDescarga from the panel or the page.](docs/screenshots/windows/04-extension-youtube.png)](docs/screenshots/windows/04-extension-youtube.png)
 
-1. **Calidad de audio real:** La extracción y conversión se ejecutan localmente utilizando **yt-dlp** y **FFmpeg**. Permite obtener **MP3 a 320 kbps (tasa máxima constante)**, **M4A / AAC**, o formatos sin pérdida como **FLAC Lossless** y **WAV**.
-2. **Metadatos completos:** Incrusta automáticamente carátulas de álbum en alta resolución, nombres de artista, títulos limpios (sin sufijos como *"Video Oficial"*, *"Audio 4K"*, etc.) y letras sincronizadas dentro del contenedor del archivo.
-3. **Interoperabilidad:** Los archivos resultantes son estándar y universales. Pueden transferirse a memorias USB para el vehículo, tarjetas microSD para teléfonos móviles, o reproductores portátiles dedicados de alta fidelidad (FiiO, Walkman, iPod clásico, Hiby) sin restricciones de DRM.
-4. **Privacidad y portabilidad:** Todo el pipeline opera en la máquina del usuario, sin intermediarios externos que almacenen historiales de búsqueda ni telemetría.
+The extension requests [permission to read cookies](codigo/extension/manifest.json) and can automatically [send session data](codigo/extension/background.js) to the local server. The server may save it in `codigo/cookies.txt`. Keep this file private and out of version control.
 
----
+## How the interface talks to the audio engine
 
-## Galería Visual y Flujo de Operación
+The [web interface](codigo/static/app.js) sends the positions of the selected tracks to the [FastAPI server](codigo/server.py). The [audio engine](codigo/music_downloader.py) uses yt-dlp to retrieve each track and FFmpeg to convert it. The browser receives progress updates as the server works.
 
----
+| Action | Request |
+| --- | --- |
+| Look up a track or playlist | `POST /api/info` |
+| Check the library for matching names | `POST /api/check-duplicates` |
+| Submit the selection for processing | `POST /api/download` |
+| Follow individual tracks and overall progress | `GET /api/progress/stream` |
+| List saved files | `GET /api/library` |
 
-### 1. Banner de Inicio en Terminal
+The server processes one selection at a time. If another arrives while a job is active, it returns `409`. Wait for the current job to finish before submitting the next one.
 
-|                    Windows (PowerShell / Terminal)                   |                     macOS (Terminal / iTerm2)                    |
-| :------------------------------------------------------------------: | :--------------------------------------------------------------: |
-| ![Banner en Windows](docs/screenshots/windows/01-consola-banner.png) | ![Banner en macOS](docs/screenshots/macos/01-consola-banner.png) |
-
-- **Detalle a capturar:** Ventana de terminal al arrancar el servicio con el logo ASCII en color rojo, el botón de reproducción y el estado `● EN EJECUCIÓN`.
-
----
-
-### 2. Proceso de Descarga y Conversión en Consola
-
-|                                  Windows                                 |                                 macOS                                |
-| :----------------------------------------------------------------------: | :------------------------------------------------------------------: |
-| ![Progreso en Windows](docs/screenshots/windows/02-consola-progreso.png) | ![Progreso en macOS](docs/screenshots/macos/02-consola-progreso.png) |
-
-- **Detalle a capturar:** Terminal mostrando la barra de descarga al 100%, la compresión de audio con FFmpeg (MP3 320 kbps o FLAC) y la confirmación final de metadatos con el peso del archivo.
-
----
-
-### 3. Panel de Control Web Local
-
-|                      Windows (Brave / Chrome / Edge)                     |                    macOS (Brave / Safari / Chrome)                   |
-| :----------------------------------------------------------------------: | :------------------------------------------------------------------: |
-| ![Interfaz Web en Windows](docs/screenshots/windows/03-interfaz-web.png) | ![Interfaz Web en macOS](docs/screenshots/macos/03-interfaz-web.png) |
-
-- **Detalle a capturar:** Interfaz web local en `http://127.0.0.1:8000` con el selector de calidad y la biblioteca de descargas recientes.
-
----
-
-### 4. Extensión 1-Clic en YouTube / YouTube Music
-
-|                                   Windows                                  |                                  macOS                                 |
-| :------------------------------------------------------------------------: | :--------------------------------------------------------------------: |
-| ![Extension en Windows](docs/screenshots/windows/04-extension-youtube.png) | ![Extension en macOS](docs/screenshots/macos/04-extension-youtube.png) |
-
-- **Detalle a capturar:** Pestaña de YouTube o YouTube Music con el botón flotante **"Descargar Pista"** integrado directamente en la interfaz.
-
----
-
-### 5. Biblioteca de Música Organizada
-
-|                   Windows (Explorador de Archivos)                   |                          macOS (Finder)                          |
-| :------------------------------------------------------------------: | :--------------------------------------------------------------: |
-| ![Musica en Windows](docs/screenshots/windows/05-carpeta-musica.png) | ![Musica en macOS](docs/screenshots/macos/05-carpeta-musica.png) |
-
-- **Detalle a capturar:** Carpeta `Musica/` en vista de iconos grandes o carátulas con los archivos de audio y sus portadas HD incrustadas. Sin olvidar que las canciones incluyen la letra para reproductores mp3 compatibles con esta función.
-
----
-
-## Estructura del Repositorio
-
-```text
-CrisDescarga/
-├── README.md                  # Documentación principal del sistema
-├── iniciar.sh                 # Lanzador automático para macOS y Linux
-├── Cris-Descarga.exe          # Lanzador ejecutable con icono nativo (Windows)
-├── Cris-Descarga.bat          # Lanzador principal por script por lotes (Windows)
-├── Iniciar-Aplicacion-web.bat # Lanzador alternativo con consola visible (Windows)
-├── Configurar-Equipo-Nuevo.bat# Asistente de configuración y reparación de entorno
-├── instalar_extension.bat     # Asistente para carga de la extensión de navegador
-├── Musica/                    # Directorio local de almacenamiento de canciones
-├── docs/
-│   └── screenshots/
-│       ├── windows/           # Capturas de pantalla en entorno Windows
-│       └── macos/             # Capturas de pantalla en entorno macOS
-├── codigo/
-│   ├── app.ico                # Icono de la aplicación
-│   ├── server.py              # Backend FastAPI, SSE y servidor web local
-│   ├── music_downloader.py    # Motor de descarga con yt-dlp y FFmpeg
-│   ├── requirements.txt       # Dependencias de Python
-│   ├── static/                # Frontend web local (HTML5, CSS3, JavaScript)
-│   └── extension/             # Extensión web para Chrome / Brave / Edge
-└── .venv/                     # Entorno virtual de Python (gestionado automáticamente)
-```
-
----
-
-## Especificaciones Técnicas
-
-- **Manejo de Restricciones:** Implementa un resolvedor de pistas alternativas que busca versiones oficiales sin restricción de edad cuando la pista original presenta bloqueos por inicio de sesión.
-- **Control de Duplicados:** Analiza la biblioteca local para evitar descargas redundantes del mismo tema.
-- **Gestión de Listas de Reproducción:** Permite procesar álbumes y listas completas o descargar selecciones individuales.
-- **Códecs Soportados:**
-  - **MP3:** 320 kbps (CBR), 256 kbps, 192 kbps, 128 kbps.
-  - **FLAC:** Audio sin pérdida (Lossless, compresión nivel 5).
-  - **M4A / AAC:** Contenedor MP4 con códec AAC para ecosistemas Apple.
-  - **WAV y OPUS:** Formatos para producción o transmisión eficiente.
-- **Incrustación de Letras:** Consulta de metadatos de sincronización e inserción en etiquetas USLT/SYLT cuando estén disponibles.
-
----
-
-## Licencia y Consideraciones Legales
-
-Este software se distribuye con fines educativos y de archivo personal de contenidos a los que el usuario tiene acceso legítimo. Respeta los derechos de propiedad intelectual y los términos de servicio de las plataformas correspondientes.
+Use CrisDescarga for your own recordings or material you have permission to download.
